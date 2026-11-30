@@ -224,3 +224,15 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 22px; }
 .picks.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .picks.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 720px) { .picks.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Background picker (Settings → Appearance, Stitch only). Pattern shapes come from skin-stitch.css ([data-bg] rules). */
+.picks.bgs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.picks.bgs .pick { padding: 8px 8px 10px; }
+.picks.bgs .pick b { margin: 8px 2px 0; font-size: 13px; }
+.picks.bgs .pick .ck { top: 14px; right: 14px; width: 18px; height: 18px; font-size: 9px; }
+.bg-pv { position: relative; display: grid; place-items: center; height: 56px; border-radius: 10px; background: var(--surface-2); color: var(--muted); font-size: 15px; overflow: hidden; }
+.bg-pv::before { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--dot-hi) 70%, transparent);
+  mask-image: var(--bg-shape); mask-size: 16px calc(16px * var(--bg-ar)); mask-repeat: repeat; }
+.bg-pv[data-bg="none"]::before { display: none; }
+.bg-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+@media (max-width: 720px) { .picks.bgs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

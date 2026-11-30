@@ -67,6 +67,26 @@ const ACCENT_LIST = [
   ["lavender", "Lavender"],
   ["teal", "Teal"],
 ];
+const BG_LIST = [
+  ["dots", "Dots"], ["grid", "Grid"], ["rects", "Rectangles"], ["cubes", "Cubes"],
+  ["hex", "Hexagons"], ["crosses", "Crosses"], ["lines", "Diagonal"], ["none", "None"],
+];
+const BG_STRENGTH_LIST = [["soft", "Soft"], ["normal", "Normal"], ["bold", "Bold"]];
+// Background settings belong to Stitch. Ember keeps a flat canvas and Anime Night has its own sky.
+const bgCard = () =>
+  prefs.theme === "anime"
+    ? ""
+    : prefs.skin !== "stitch"
+      ? `<div class="card"><div class="card-h"><h3>Background</h3><span class="muted">Stitch style only</span></div>
+        <p class="muted">Pattern, size and strength belong to the Stitch style. Ember keeps its flat, warm canvas.</p>
+        <button class="outline" style="margin-top:14px" data-skin-pick="stitch"><i class="fa-solid fa-swatchbook"></i>Switch to Stitch</button></div>`
+      : `<div class="card"><div class="card-h"><h3>Background</h3><span class="muted">The pattern behind the writing panel</span></div>
+        <div class="picks bgs" role="radiogroup" aria-label="Background pattern">${BG_LIST.map(([k, l]) => `<button class="pick ${prefs.bg === k ? "on" : ""}" role="radio" aria-checked="${prefs.bg === k}" data-bg-pick="${k}"><span class="bg-pv" data-bg="${k}" aria-hidden="true">${k === "none" ? '<i class="fa-solid fa-ban"></i>' : ""}</span><b>${l}</b><span class="ck"><i class="fa-solid fa-check"></i></span></button>`).join("")}</div>
+        <div class="slider" style="margin-top:18px"><span>Size</span><input type="range" id="bgSize" min="12" max="64" step="2" value="${prefs.bgSize}" aria-label="Pattern size"><output id="bgSizeV">${prefs.bgSize} px</output></div>
+        <div class="bg-row"><span>Strength</span><div class="seg" role="radiogroup" aria-label="Pattern strength">${BG_STRENGTH_LIST.map(([k, l]) => `<button class="${prefs.bgStrength === k ? "on" : ""}" role="radio" aria-checked="${prefs.bgStrength === k}" data-bg-strength-pick="${k}">${l}</button>`).join("")}</div></div>
+        <label class="sw-row" style="margin-top:6px"><span class="tx">Cursor spotlight<small>A darker glow in the pattern follows your pointer.</small></span>
+          <span class="switch"><input type="checkbox" id="bgSpot" ${prefs.bgSpot !== false ? "checked" : ""}><i></i></span></label></div>`;
+
 const mock = (k) =>
   `<span class="mock ${k}"><span class="mk-s"><i></i><i></i><i></i><i></i></span><span class="mk-m"><b></b><i></i><i class="s"></i><i></i></span></span>`;
 
@@ -81,6 +101,7 @@ function renderAppearance() {
     <div class="cols"><div class="stack">
       <div class="card"><div class="card-h"><h3>Style</h3><span class="muted">${prefs.theme === "anime" ? "Anime Night has its own look" : "Shapes, shadows and canvas"}</span></div>
         <div class="picks two" role="radiogroup" aria-label="Style">${SKIN_LIST.map(([k, l, d]) => `<button class="pick ${prefs.skin === k && prefs.theme !== "anime" ? "on" : ""}" role="radio" aria-checked="${prefs.skin === k}" data-skin-pick="${k}">${mock(k)}<b>${l}</b><small>${d}</small><span class="ck"><i class="fa-solid fa-check"></i></span></button>`).join("")}</div></div>
+      ${bgCard()}
       <div class="card"><div class="card-h"><h3>Theme</h3></div>
         <div class="picks four">${THEMES.map(([k, l, d]) => `<button class="pick ${prefs.theme === k ? "on" : ""}" data-theme-pick="${k}">${mock(k)}<b>${l}</b><small>${d}</small><span class="ck"><i class="fa-solid fa-check"></i></span></button>`).join("")}</div></div>
       <div class="card"><div class="card-h"><h3>Accent</h3><span class="muted">${prefs.theme === "anime" ? "Anime Night has its own colors" : "Buttons, links, highlights"}</span></div>
@@ -107,9 +128,13 @@ function renderAppearance() {
       sk = e.target.closest("[data-skin-pick]"),
       ac = e.target.closest("[data-accent-pick]"),
       p = e.target.closest("[data-page]"),
-      mo = e.target.closest("[data-motion-pick]");
+      mo = e.target.closest("[data-motion-pick]"),
+      bp = e.target.closest("[data-bg-pick]"),
+      bs = e.target.closest("[data-bg-strength-pick]");
     if (mo)
       update({ motion: mo.dataset.motionPick }).then(() => toast(`Animation: ${mo.textContent}`));
+    if (bp) update({ bg: bp.dataset.bgPick }).then(renderAppearance);
+    if (bs) update({ bgStrength: bs.dataset.bgStrengthPick }).then(renderAppearance);
     if (ac) update({ accent: ac.dataset.accentPick }).then(renderAppearance);
     if (sk) update({ skin: sk.dataset.skinPick, ...(prefs.theme === "anime" ? { theme: "light" } : {}) }).then(renderAppearance);
     if (t) update({ theme: t.dataset.themePick }).then(renderAppearance);
@@ -117,10 +142,18 @@ function renderAppearance() {
   };
   SGM.glide($("#motionSeg"));
   $("#appearanceReset").onclick = () =>
-    update({ skin: "ember", accent: "terracotta", theme: "light" }).then(() => {
+    update({ skin: "ember", accent: "terracotta", theme: "light", bg: "dots", bgSize: 24, bgStrength: "normal", bgSpot: true }).then(() => {
       renderAppearance();
       toast("Appearance reset");
     });
+  const bgSize = $("#bgSize");
+  if (bgSize)
+    bgSize.oninput = (e) => {
+      $("#bgSizeV").textContent = e.target.value + " px";
+      update({ bgSize: +e.target.value });
+    };
+  const bgSpot = $("#bgSpot");
+  if (bgSpot) bgSpot.onchange = (e) => update({ bgSpot: e.target.checked });
   $("#pageCustom").oninput = (e) => update({ pageColor: e.target.value });
   $("#pageCustom").onchange = renderAppearance;
 }

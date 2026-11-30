@@ -7,7 +7,7 @@
 **A modern notepad that lives in Chrome's side panel, or opens as a full page.**
 Fast writing, notebooks, web clipping, and Markdown files saved to a folder you choose.
 
-![Version](https://img.shields.io/badge/version-2.11.0-C2603A)
+![Version](https://img.shields.io/badge/version-2.12.0-C2603A)
 ![Platform](https://img.shields.io/badge/platform-Chrome-4285F4?logo=googlechrome&logoColor=white)
 ![Manifest](https://img.shields.io/badge/Manifest-V3-34A853)
 ![Dependencies](https://img.shields.io/badge/runtime%20dependencies-0-success)
@@ -47,7 +47,7 @@ Flynn Notes is a Manifest V3 Chrome extension for quick, distraction-free note t
 
 | | |
 | --- | --- |
-| **Current version** | 2.11.0 |
+| **Current version** | 2.12.0 |
 | **Platform** | Google Chrome (Manifest V3) |
 | **Language** | Vanilla JavaScript, HTML, CSS |
 | **Build tooling** | None. The folder loads directly into Chrome. |
@@ -77,7 +77,7 @@ Flynn Notes is a Manifest V3 Chrome extension for quick, distraction-free note t
 
 ### Interface
 - **Side panel or full page**: expand into a normal tab from the button in the Back / Next / Save bar, the notes drawer, the note menu, a shortcut, or the right-click menu. The side panel closes automatically so the same notes are not open twice.
-- **Soft Glass design system, two skins**: **Ember** (warm ivory / charcoal, frosted glass, rounded squares) and **Stitch** (cool grey canvas with a dot grid and cursor spotlight, flat ink buttons, pills). Four accent colors (terracotta, blue, lavender, teal; terracotta is called **Ink** under Stitch) and Auto / Light / Dark modes.
+- **Soft Glass design system, two skins**: **Ember** (warm ivory / charcoal, frosted glass, rounded squares) and **Stitch** (cool grey canvas with an adjustable pattern (dots, grid, rectangles, cubes, hexagons, crosses, diagonal or none) and cursor spotlight, flat ink buttons, pills). Four accent colors (terracotta, blue, lavender, teal; terracotta is called **Ink** under Stitch) and Auto / Light / Dark modes.
 - **Premium look and motion**: gradients, spring animations and the Anime Night theme, controlled by an Animation setting (Lively, Subtle, Off).
 - **Personalization**: fonts, font sizes, editor colors and customizable editor shortcuts.
 
@@ -144,7 +144,7 @@ Open Settings from the drawer or the extension's options page. It has seven sect
 
 | Section | What it controls |
 | --- | --- |
-| Appearance | Style (Ember, Stitch), theme (auto, light, dark, Anime Night), accent color, animation level, Reset appearance |
+| Appearance | Style (Ember, Stitch), Stitch background (pattern, size, strength, cursor spotlight), theme (auto, light, dark, Anime Night), accent color, animation level, Reset appearance |
 | Typography | Fonts, font style, font sizes |
 | Colors | Editor text and highlight colors |
 | Editor | Saving mode, spell check, toolbar behavior |
@@ -192,7 +192,7 @@ Order matters because the files share globals, with no module system.
 | Layer | File | Role |
 | --- | --- | --- |
 | 1 | `theme.css` | Design tokens, accent presets and the Ember skin. **Load first; owns all colors.** |
-| 2 | `skin-stitch.css` | Stitch skin: token overrides, dot grid. Inert unless `data-skin="stitch"` is set |
+| 2 | `skin-stitch.css` | Stitch skin: token overrides, background patterns. Inert unless `data-skin="stitch"` is set |
 | 3 | `sg-motion.css` | Motion kit (spinner, glide, collapse, pulse) |
 | 4 | `fonts.css` + Font Awesome | Local fonts and icons |
 | 5 | `base.css` | Shared base styles; aliases app tokens to the theme |
@@ -219,7 +219,7 @@ flynn-notes/
 │   ├── print.js             # Print preparation
 │   ├── sg-motion.js         # Controller for the motion kit (window.SGM)
 │   ├── sg-early.js          # Sets skin / accent / mode before first paint
-│   └── spotlight.js         # Cursor spotlight for the Stitch dot grid
+│   └── spotlight.js         # Cursor spotlight for the Stitch background pattern
 ├── css/                     # Styles
 │   ├── theme.css            # Soft Glass tokens, accent presets, Ember skin
 │   ├── skin-stitch.css      # Stitch skin (from SOFT-GLASS-DESIGN-SYSTEM.md §5)
@@ -275,7 +275,8 @@ Flynn Notes follows `SOFT-GLASS-DESIGN-SYSTEM.md` (Ember + Stitch). Colors live 
 - Switch accent with `data-accent="terracotta | blue | lavender | teal"` (terracotta is Ink under Stitch).
 - Switch mode with `data-theme="light | dark"`; leave it off to follow the system (**Auto**).
 - White text sits on `--accent-fill` (Ember) or `--accent` with `--on-accent` (Stitch), never on a raw light accent.
-- Preferences are saved in `chrome.storage.local` (`prefs.skin`, `prefs.accent`, `prefs.theme`). `shared.js` also mirrors them to `localStorage["sg-appearance"]`, and `js/sg-early.js` reads that mirror in `<head>` so the first paint has the right look. It is an external file because Manifest V3 forbids inline scripts.
+- Stitch background: `data-bg="dots | grid | rects | cubes | hex | crosses | lines | none"`, `--dot-size` (12 to 64 px), `data-bg-strength="soft | normal | bold"` and `data-bg-spot="on | off"` on `<html>`. Each pattern is one `[data-bg="x"]` rule in `skin-stitch.css` (an SVG mask shape painted with `--bg-ink`). To add one, add that rule, its key to `BGS` in `shared.js` and `BG_LIST` in `options.js`, and to the `sg-early.js` allow-list if needed. Draw lines with `vector-effect="non-scaling-stroke"` so they stay 1 px at every size.
+- Preferences are saved in `chrome.storage.local` (`prefs.skin`, `prefs.accent`, `prefs.theme`, `prefs.bg`, `prefs.bgSize`, `prefs.bgStrength`, `prefs.bgSpot`). `shared.js` also mirrors them to `localStorage["sg-appearance"]`, and `js/sg-early.js` reads that mirror in `<head>` so the first paint has the right look. It is an external file because Manifest V3 forbids inline scripts.
 - To add an accent, copy any accent block in `theme.css` (Ember) **and** in `skin-stitch.css` (Stitch, including its `data-accent-preview` block) and change the values.
 - Anime Night keeps its own palette in `premium.css`. It ignores the skin and accent, and `shared.js` removes `data-skin` while it is active.
 - The print sheet is always Ember and light, and never writes the saved look.
@@ -333,6 +334,7 @@ The project has no linter or formatter configured. Follow the existing conventio
 - [ ] Side panel, full page, Settings and print view all open
 - [ ] New note, save, undo / redo, import and export all work
 - [ ] Light, dark, Auto and Anime Night themes checked, in both Ember and Stitch, with all 4 accents
+- [ ] Stitch: every background pattern checked at 12, 24 and 64 px in light and dark; pattern None and spotlight Off work
 - [ ] Notes survive a reload of the extension
 
 ## Contributing
@@ -370,6 +372,13 @@ Commit messages use a short imperative summary, for example `Add full-page butto
 No license file is currently included. Unless a license is added to this repository, all rights remain with the copyright holder. Add a `LICENSE` file before sharing or publishing the project, and update this section to match.
 
 ## Changelog
+
+### 2.12.0
+
+- **New Background settings (Stitch).** Settings → Appearance has a **Background** card with eight patterns (Dots, Grid, Rectangles, Cubes, Hexagons, Crosses, Diagonal, None), a **Size** slider (12 to 64 px), a **Strength** control (Soft, Normal, Bold) and a **Cursor spotlight** switch. Changes apply instantly to the side panel and the full page, survive a restart and are included in **Reset appearance**.
+- The saved pattern applies before the first paint (`sg-early.js`), so the panel never flashes the old dots.
+- Under Ember the card offers a **Switch to Stitch** button. Anime Night is unchanged.
+- Patterns are SVG masks painted with design tokens, so they follow light, dark and Auto automatically. Print still hides them.
 
 ### 2.11.0
 

@@ -36,7 +36,7 @@
   --lock:          light-dark(#5f6368, #9aa0a6);
   --lock-soft:     light-dark(#eceef1, rgba(154,160,166,.18));
 
-  /* dot grid */
+  /* background pattern (cell size is set by Settings → Appearance → Background) */
   --dot: light-dark(#d2d5da, #2c2e31);
   --dot-hi: light-dark(#6a6f77, #8a9096);
   --dot-size: 24px;
@@ -126,20 +126,43 @@
 [data-skin="stitch"] .sg-switch input:checked + i::after { background: var(--on-accent); }
 [data-skin="stitch"] .sg-dl-pct { color: var(--sg-stage-a); }
 
-/* Dot-grid canvas + cursor spotlight (needs the JS snippet below) */
-:root[data-skin="stitch"] { --mx: 50%; --my: 38%; }
+/* Background pattern + cursor spotlight (needs spotlight.js).
+   The Appearance panel sets, on <html>: data-bg (pattern), --dot-size (cell size in px),
+   data-bg-strength (soft | normal | bold) and data-bg-spot (on | off).
+   A pattern is a mask shape (--bg-shape, --bg-ar = tile height / width) painted with
+   --bg-ink, so colours stay tokens and every pattern follows light/dark. */
+:root[data-skin="stitch"] { --mx: 50%; --my: 38%; --bg-ink: var(--dot); --bg-ink-hi: var(--dot-hi); }
+:root[data-skin="stitch"][data-bg-strength="soft"] { --bg-ink: color-mix(in srgb, var(--dot) 55%, transparent); --bg-ink-hi: color-mix(in srgb, var(--dot-hi) 60%, transparent); }
+:root[data-skin="stitch"][data-bg-strength="bold"] { --bg-ink: color-mix(in srgb, var(--dot-hi) 40%, var(--dot)); }
+
+/* Patterns (add one rule to add a pattern; the tile picker needs one .sg-tile with the same data-bg) */
+[data-bg="dots"], :root[data-skin="stitch"]:not([data-bg]) { --bg-ar: 1; --bg-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='1.1'/%3E%3C/svg%3E"); }
+[data-bg="grid"] { --bg-ar: 1; --bg-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M0 .5H24M.5 0V24' fill='none' stroke='black' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
+[data-bg="rects"] { --bg-ar: 1; --bg-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M0 .5H24M0 12.5H24M.5 0V12M12.5 12V24' fill='none' stroke='black' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
+[data-bg="cubes"] { --bg-ar: 1.732; --bg-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17.32 30'%3E%3Cpath d='M8.66 0L17.32 5V15L8.66 20L0 15V5ZM8.66 20V30M8.66 10L0 5M8.66 10L17.32 5M8.66 10V20M0 25L8.66 20M17.32 25L8.66 20M0 25V30M17.32 25V30M0 0V5M17.32 0V5' fill='none' stroke='black' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
+[data-bg="hex"] { --bg-ar: 1.732; --bg-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17.32 30'%3E%3Cpath d='M8.66 0L17.32 5V15L8.66 20L0 15V5ZM8.66 20V30' fill='none' stroke='black' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
+[data-bg="crosses"] { --bg-ar: 1; --bg-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 8.5V15.5M8.5 12H15.5' fill='none' stroke='black' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
+[data-bg="lines"] { --bg-ar: 1; --bg-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M-1 1L1 -1M0 24L24 0M23 25L25 23' fill='none' stroke='black' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
+
 [data-skin="stitch"] body::before, [data-skin="stitch"] body::after {
   content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
-  background-size: var(--dot-size) var(--dot-size);
-  background-position: calc(var(--dot-size) / 2) calc(var(--dot-size) / 2);
 }
-[data-skin="stitch"] body::before { background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.6px); }
-[data-skin="stitch"] body::after {
-  background-image: radial-gradient(circle, var(--dot-hi) 1.15px, transparent 1.8px);
-  -webkit-mask-image: radial-gradient(circle var(--spot) at var(--mx) var(--my), #000 0%, rgba(0,0,0,.55) 45%, transparent 100%);
-          mask-image: radial-gradient(circle var(--spot) at var(--mx) var(--my), #000 0%, rgba(0,0,0,.55) 45%, transparent 100%);
+[data-skin="stitch"] body::before {
+  background: var(--bg-ink);
+  mask-image: var(--bg-shape);
+  mask-size: var(--dot-size) calc(var(--dot-size) * var(--bg-ar));
+  mask-repeat: repeat;
 }
-[data-skin="stitch"] body > * { position: relative; z-index: 1; }   /* keep content above the dots */
+[data-skin="stitch"] body::after {                      /* same pattern, darker, revealed around the cursor */
+  background: var(--bg-ink-hi);
+  mask-image: var(--bg-shape), radial-gradient(circle var(--spot) at var(--mx) var(--my), #000 0%, rgba(0,0,0,.55) 45%, transparent 100%);
+  mask-size: var(--dot-size) calc(var(--dot-size) * var(--bg-ar)), 100% 100%;
+  mask-repeat: repeat, no-repeat;
+  mask-composite: intersect;
+}
+:root[data-skin="stitch"][data-bg="none"] body::before, :root[data-skin="stitch"][data-bg="none"] body::after,
+:root[data-skin="stitch"][data-bg-spot="off"] body::after { display: none; }
+[data-skin="stitch"] body > * { position: relative; z-index: 1; }   /* keep content above the pattern */
 @media print { [data-skin="stitch"] body::before, [data-skin="stitch"] body::after { display: none; } }
 
 /* ==========================================================================

@@ -17,10 +17,17 @@ const firstFont = stack => stack.split(',')[0].replace(/["']/g, '').trim();
 const ACCENTS = ['terracotta', 'blue', 'lavender', 'teal'];
 const SKINS = ['ember', 'stitch'];
 const THEME_KEYS = ['auto', 'light', 'dark', 'anime'];
+const BGS = ['dots', 'grid', 'rects', 'cubes', 'hex', 'crosses', 'lines', 'none'];   // Stitch canvas patterns
+const BG_STRENGTHS = ['soft', 'normal', 'bold'];
+const BG_SIZE = [12, 64];                                                            // pattern cell size, px
 const DEFAULT_PREFS = {
   skin: 'ember',             // ember | stitch (Soft Glass skins; ignored by anime)
   theme: 'light',            // auto (follow the system) | light | dark | anime
   accent: 'terracotta',      // terracotta | blue | lavender | teal (Ink under Stitch; ignored by anime)
+  bg: 'dots',                // dots | grid | rects | cubes | hex | crosses | lines | none (Stitch canvas pattern)
+  bgSize: 24,                // pattern cell size in px, 12 to 64
+  bgStrength: 'normal',      // soft | normal | bold
+  bgSpot: true,              // cursor spotlight on the pattern
   pageColor: '',             // '' = theme default
   fontFamily: 'battambang-roboto',
   fontSize: 16,              // Battambang is clearest at 16px or larger
@@ -53,11 +60,17 @@ function applyPrefsToRoot(prefs, { persist = true } = {}) {
   const theme = THEME_KEYS.includes(prefs.theme) ? prefs.theme : 'light', anime = theme === 'anime';
   const skin = !anime && prefs.skin === 'stitch' ? 'stitch' : '';
   const accent = ACCENTS.includes(prefs.accent) ? prefs.accent : 'terracotta';
+  const bg = BGS.includes(prefs.bg) ? prefs.bg : 'dots';
+  const bgStrength = BG_STRENGTHS.includes(prefs.bgStrength) ? prefs.bgStrength : 'normal';
+  const bgSize = Number.isFinite(+prefs.bgSize) && prefs.bgSize >= BG_SIZE[0] && prefs.bgSize <= BG_SIZE[1] ? Math.round(+prefs.bgSize) : 24;
+  const bgSpot = prefs.bgSpot === false ? 'off' : 'on';
   if (theme === 'auto') delete r.dataset.theme; else r.dataset.theme = theme;   // no attribute = follow the system
   if (skin) r.dataset.skin = skin; else delete r.dataset.skin;                  // no attribute = Ember
   if (anime) delete r.dataset.accent; else r.dataset.accent = accent;
+  r.dataset.bg = bg; r.dataset.bgStrength = bgStrength; r.dataset.bgSpot = bgSpot;   // only Stitch's CSS reads these
+  r.style.setProperty('--dot-size', bgSize + 'px');
   if (persist) { // mirror for js/sg-early.js, which sets these before the first paint
-    try { localStorage.setItem('sg-appearance', JSON.stringify({ skin: skin || 'ember', accent, theme: theme === 'auto' ? '' : theme })); } catch {}
+    try { localStorage.setItem('sg-appearance', JSON.stringify({ skin: skin || 'ember', accent, theme: theme === 'auto' ? '' : theme, bg, size: bgSize, strength: bgStrength, spot: bgSpot })); } catch {}
   }
   r.dataset.motion = prefs.motion || 'full';
   for (const k of ['text', 'bullet', 'check', 'quote', 'link', 'star', 'codeBg', 'codeInk', 'selection']) {
