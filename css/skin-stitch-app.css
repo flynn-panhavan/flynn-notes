@@ -1,0 +1,79 @@
+/* Flynn Notes – Stitch skin bridge (loads LAST, after polish.css).
+   skin-stitch.css retunes the tokens; this file maps Flynn's own classes
+   (.primary .ghost .outline .ib .logo .pop #pane #actbar ...) onto the Stitch shapes.
+   Everything is scoped to [data-skin="stitch"], so Ember is untouched.
+   Anime Night never gets data-skin (shared.js removes it). */
+
+:root[data-skin="stitch"] body { font-size: 14px; }   /* the skin's 12.5px is for dense tools; Flynn UI is 14px */
+:root[data-skin="stitch"] {
+  --ui: var(--font);                                   /* Google Sans if installed, else bundled Roboto + Battambang */
+  --sg-on-accent: var(--on-accent);
+  --glass-solid: light-dark(rgba(255, 255, 255, .97), rgba(30, 31, 32, .97));
+  --glow: var(--shadow-md);                            /* no coloured glows in Stitch */
+  --glow-sm: var(--btn-shadow);
+  --grad-soft: linear-gradient(var(--accent-soft), var(--accent-soft));
+  --grad-text: linear-gradient(var(--accent-text), var(--accent-text));
+  --hair: linear-gradient(var(--border), var(--border));
+  --aura-a: transparent; --aura-b: transparent; --aura-c: transparent;
+  --sel-bg: rgba(var(--accent-rgb), .18);
+}
+
+/* ---------- canvas: grey + dot grid, one white writing panel ---------- */
+[data-skin="stitch"] #app { background: transparent; }
+[data-skin="stitch"] #app::before { display: none; }   /* no aurora; the dot grid is the canvas */
+[data-skin="stitch"] #pane {
+  margin: 8px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--page, var(--surface)); box-shadow: var(--shadow-md); overflow: hidden;
+}
+
+/* ---------- buttons: flat ink, pills ---------- */
+[data-skin="stitch"] .primary { font-weight: 600; letter-spacing: 0; box-shadow: var(--btn-shadow); }
+[data-skin="stitch"] .primary::after { display: none; }
+[data-skin="stitch"] .primary:hover { filter: none; transform: none; background: var(--accent-gradient-hover); box-shadow: var(--btn-shadow); }
+[data-skin="stitch"] .primary:active { transform: scale(.98); }
+[data-skin="stitch"] .ghost, [data-skin="stitch"] .outline { border-radius: var(--radius-btn); }
+[data-skin="stitch"] .outline { background: var(--surface); box-shadow: none; }
+[data-skin="stitch"] .outline:hover { background: var(--surface-hover); border-color: var(--muted); transform: none; }
+[data-skin="stitch"] .ghost:hover { background: var(--hover); }
+[data-skin="stitch"] .ib { border-radius: 50%; }
+[data-skin="stitch"] .ib:hover { background: var(--hover); color: var(--text); transform: none; }
+[data-skin="stitch"] .ib.on { color: var(--accent-text); }
+[data-skin="stitch"] #actbar .act { border-radius: var(--radius-btn); border-color: transparent; background: transparent; box-shadow: none; backdrop-filter: none; }
+[data-skin="stitch"] #actbar .act:hover { background: var(--hover); transform: none; }
+[data-skin="stitch"] #actbar .act.save { border-color: var(--border-strong); background: var(--surface); }
+[data-skin="stitch"] #actbar .act.save.dirty { background: var(--accent-fill); color: var(--accent-ink); border-color: transparent; box-shadow: var(--btn-shadow); animation: none; }
+
+/* ---------- brand mark, segmented tabs, toolbar ---------- */
+[data-skin="stitch"] .logo { border-radius: 10px; background: var(--accent-fill); box-shadow: var(--btn-shadow); animation: none; }
+[data-skin="stitch"] #cats, [data-skin="stitch"] #cats button { border-radius: var(--radius-btn); }
+[data-skin="stitch"] #cats button.on { background: var(--surface); box-shadow: var(--shadow-sm); }
+[data-skin="stitch"] #tools button { border-radius: var(--radius-btn); }
+[data-skin="stitch"] #tools button:hover { transform: none; }
+[data-skin="stitch"] #tools button.on { background: var(--accent-soft); box-shadow: none; color: var(--accent-text); }
+[data-skin="stitch"] #tools select { border-radius: var(--radius-sm); }
+
+/* ---------- menus and pickers: solid shell, neutral border ---------- */
+[data-skin="stitch"] .pop, [data-skin="stitch"] #menu, [data-skin="stitch"] #nbPop,
+[data-skin="stitch"] #ctxMenu, [data-skin="stitch"] #colorPop {
+  border-radius: var(--radius-md-menu); box-shadow: 0 0 0 1px var(--border), var(--shadow-lg);
+}
+[data-skin="stitch"] #menu button:hover, [data-skin="stitch"] #nbPop button:hover, [data-skin="stitch"] #ctxMenu button:hover { background: var(--hover); }
+
+/* ---------- note list and Settings page ---------- */
+[data-skin="stitch"] #list li.on::before { display: none; }
+[data-skin="stitch"] .pick:hover { transform: none; }
+[data-skin="stitch"] .accent-sw { background: var(--accent-fill); }
+[data-skin="stitch"] .sg-glide, [data-skin="stitch"] .sg-glide::before, [data-skin="stitch"] .sg-glide button { border-radius: var(--radius-btn); }
+[data-skin="stitch"] .mock { border-radius: 12px; }
+
+/* ---------- checklist tick: the stock tick is a white SVG, invisible on the light ink fill in dark mode.
+   Under Stitch draw it with Font Awesome so it can use --on-accent. ---------- */
+[data-skin="stitch"] #editor ul.check li.done::before {
+  background-image: none;
+  content: "\f00c"; font: 900 9px/13px "Font Awesome 7 Free"; text-align: center; color: var(--on-accent);
+}
+
+/* ---------- Settings navigation and segmented controls ---------- */
+[data-skin="stitch"] #nav a.on { border-radius: var(--radius-btn); box-shadow: none; }
+[data-skin="stitch"] #nav a:hover { transform: none; }
+[data-skin="stitch"] .seg button.on { box-shadow: none; }
