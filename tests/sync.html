@@ -1,0 +1,253 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Flynn Notes – folder sync</title>
+<style>body{font:14px/1.5 system-ui;margin:24px;max-width:900px}.ok{color:#2f9e44}.bad{color:#c92a2a;font-weight:700}pre{background:#f4f4f6;padding:8px;border-radius:6px;white-space:pre-wrap}</style>
+<h1>Folder sync (two-way)</h1><p id="sum"></p><div id="out"></div>
+<script>
+// A stand-in for chrome.storage.local, so shared.js runs in a plain page. The folder is a real directory
+// handle: the browser's private file system (OPFS) has the same API as a folder picked with showDirectoryPicker.
+const store = {};
+const clone = v => (v === undefined ? v : structuredClone(v));
+Object.defineProperty(window, 'chrome', { configurable: true, value: { storage: { local: {
+  async get(k) {
+    if (k == null) return clone(store);
+    const keys = typeof k === 'string' ? [k] : Array.isArray(k) ? k : Object.keys(k), out = {};
+    for (const x of keys) if (x in store) out[x] = clone(store[x]);
+    return out;
+  },
+  async set(o) { for (const [k, v] of Object.entries(o)) store[k] = clone(v); },
+  async remove(k) { for (const x of [].concat(k)) delete store[x]; },
+} } } });
+</script>
+<script src="../src/shared/js/markdown.js"></script>
+<script src="../src/shared/js/shared.js"></script>
+<script>
+const rows = []; let fail = 0;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const need = (cond, detail) => { if (!cond) throw new Error(detail === undefined ? 'assertion failed' : typeof detail === 'string' ? detail : JSON.stringify(detail)); };
+const allNotes = async () => Object.values(await loadNotes());
+const byTitle = async t => (await allNotes()).find(n => n.title === t);
+const put = async (dir, name, text) => { const fh = await dir.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(text); await w.close(); };
+const read = async (dir, name) => (await (await dir.getFileHandle(name)).getFile()).text();
+const has = async (dir, name) => { try { await dir.getFileHandle(name); return true; } catch { return false; } };
+const mtime = async (dir, name) => (await (await dir.getFileHandle(name)).getFile()).lastModified;
+const mk = (title, html, extra = {}) => ({ id: newId(), title, html, created: Date.now(), modified: Date.now(), pinned: false, favorite: false, archived: false, trashed: false, ...extra });
+const zero = r => r.added === 0 && r.updated === 0 && r.trashed === 0;
+
+let seq = 0, root;
+async function fresh() {          // a clean folder, clean storage, folder connected
+  for (const k of Object.keys(store)) delete store[k];
+  for (const k of Object.keys(NOTEBOOKS)) delete NOTEBOOKS[k];
+  const dir = await root.getDirectoryHandle('t' + (++seq), { create: true });
+  FS.dir = dir; FS.state = 'ready'; FS._pulling = null;
+  return dir;
+}
+async function test(name, fn) {
+  try { await fn(); rows.push(`<div><span class="ok">PASS</span> ${name}</div>`); }
+  catch (e) { fail++; rows.push(`<div><span class="bad">FAIL</span> ${name}<pre>${String(e.message).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre></div>`); }
+}
+
+(async () => {
+  root = await navigator.storage.getDirectory();
+
+  await test('a new file becomes a note and the file is left exactly as it was', async () => {
+    const d = await fresh(), text = '# Shopping\n\n- milk\n- eggs\n';
+    await put(d, 'Shopping.md', text); const m0 = await mtime(d, 'Shopping.md');
+    const r = await FS.pull();
+    need(r.ok && r.added === 1 && r.updated === 0 && r.trashed === 0, r);
+    const n = await byTitle('Shopping');
+    need(n && n.html.includes('milk') && n.html.includes('<h1'), n);
+    need(n.file === 'Shopping.md' && n.fdir === '' && typeof n.fmtime === 'number', n);
+    need(await read(d, 'Shopping.md') === text && await mtime(d, 'Shopping.md') === m0, 'the file was touched');
+  });
+
+  await test('front matter gives title, tags, pinned and created date', async () => {
+    const d = await fresh();
+    await put(d, 'plan.md', '---\ntitle: "Big Plan"\ncreated: 2026-01-02T03:04:05.000Z\ntags: [a, b]\npinned: true\naliases: [x]\n---\nHello');
+    await FS.pull();
+    const n = await byTitle('Big Plan');
+    need(n && n.pinned && n.tags.join() === 'a,b' && n.created === Date.parse('2026-01-02T03:04:05.000Z') && n.fmExtra === 'aliases: [x]' && n.html.includes('Hello'), n);
+  });
+
+  await test('a subfolder becomes a notebook, once; hidden folders, other file types and deeper folders are ignored', async () => {
+    const d = await fresh();
+    await put(d, 'Idea.md', 'root note');
+    const w = await d.getDirectoryHandle('Work', { create: true });
+    await put(w, 'Todo.md', 'todo'); await put(w, 'Two.markdown', 'two'); await put(w, 'skip.txt', 'no');
+    const deep = await w.getDirectoryHandle('deep', { create: true }); await put(deep, 'Deep.md', 'deep');
+    const git = await d.getDirectoryHandle('.git', { create: true }); await put(git, 'Hidden.md', 'hidden');
+    await put(d, '.secret.md', 'hidden'); await put(d, 'pic.png', 'x');
+    const r = await FS.pull();
+    need(r.added === 3, r);
+    const nbs = Object.values(await loadNotebooks());
+    need(nbs.length === 1 && nbs[0].name === 'Work', nbs);
+    const todo = await byTitle('Todo'), idea = await byTitle('Idea');
+    need(todo.nb === nbs[0].id && todo.fdir === 'Work' && !idea.nb, [todo, idea]);
+    await put(w, 'Three.md', 'three'); await FS.pull();
+    need(Object.values(await loadNotebooks()).length === 1, 'a second file made a second notebook');
+  });
+
+  await test('reading twice changes nothing and makes no duplicates', async () => {
+    const d = await fresh();
+    await put(d, 'A.md', 'a'); await put(d, 'B.md', 'b');
+    await FS.pull(); const r = await FS.pull();
+    need(zero(r) && (await allNotes()).length === 2, r);
+  });
+
+  await test('a note saved in Flynn is not read back as something new, and edits keep the file name', async () => {
+    const d = await fresh();
+    const n = mk('From Flynn', '<p>hi</p>'); await saveNote(n);
+    need(await has(d, 'From Flynn.md') && n.file === 'From Flynn.md' && n.fmtime, n);
+    const r = await FS.pull(); need(zero(r) && (await allNotes()).length === 1, r);
+    n.html = '<p>hi there</p>'; n.modified = Date.now(); await saveNote(n);
+    need(await has(d, 'From Flynn.md') && !(await has(d, 'From Flynn (2).md')), 'renamed');
+    need(zero(await FS.pull()), 'own save read back');
+  });
+
+  await test('a file with no title keeps its first heading and name after Flynn edits it', async () => {
+    const d = await fresh();
+    await put(d, 'Notes.md', '# Something else\n\ntext');
+    await FS.pull();
+    const n = await byTitle('Notes'); need(n && n.html.includes('Something else'), n);
+    n.html += '<p>more</p>'; n.modified = Date.now(); await saveNote(n);
+    need(await has(d, 'Notes.md') && (await read(d, 'Notes.md')).includes('more'), 'file name changed or text missing');
+    need((await allNotes()).length === 1, 'duplicate note');
+  });
+
+  await test('editing a file outside updates its note (same id), once', async () => {
+    const d = await fresh();
+    const n = mk('Doc', '<p>one</p>'); await saveNote(n); const before = (await loadNotes())[n.id];
+    await sleep(30); await put(d, 'Doc.md', '---\ntitle: "Doc"\n---\n\nchanged outside');
+    const r = await FS.pull(); need(r.updated === 1 && r.added === 0, r);
+    const now = (await loadNotes())[n.id];
+    need(now.html.includes('changed outside') && now.modified > before.modified && now.id === n.id, now);
+    need(zero(await FS.pull()), 'second read changed it again');
+  });
+
+  await test('a touched file with the same text is not an update', async () => {
+    const d = await fresh();
+    const n = mk('Same', '<p>x</p>'); await saveNote(n);
+    const text = await read(d, 'Same.md'); await sleep(30); await put(d, 'Same.md', text);
+    const r = await FS.pull(); need(zero(r), r);
+    need((await loadNotes())[n.id].fmtime === await mtime(d, 'Same.md'), 'file time not remembered');
+  });
+
+  await test('deleting a file moves its note to the Trash, and restoring writes the file again', async () => {
+    const d = await fresh();
+    const n = mk('Gone', '<p>x</p>'); await saveNote(n);
+    await d.removeEntry('Gone.md');
+    const r = await FS.pull(); need(r.trashed === 1, r);
+    const t = (await loadNotes())[n.id]; need(t.trashed === true && !(await has(d, 'Gone.md')), t);
+    need(zero(await FS.pull()), 'trashed note keeps changing');
+    t.trashed = false; await saveNote(t);
+    need(await has(d, 'Gone.md'), 'file not written back after restore');
+  });
+
+  await test('a note you are typing in is skipped, then read once you stop', async () => {
+    const d = await fresh();
+    const n = mk('Busy', '<p>mine</p>'); await saveNote(n);
+    await sleep(30); await put(d, 'Busy.md', 'outside');
+    const r1 = await FS.pull({ skip: id => id === n.id }); need(r1.updated === 0 && (await loadNotes())[n.id].html === '<p>mine</p>', r1);
+    const r2 = await FS.pull(); need(r2.updated === 1, r2);
+  });
+
+  await test('saving over a file that was edited outside keeps the outside version as a folder copy', async () => {
+    const d = await fresh();
+    const n = mk('Clash', '<p>first</p>'); await saveNote(n);
+    await sleep(30); await put(d, 'Clash.md', '---\ntitle: "Clash"\n---\n\nexternal text');
+    n.html = '<p>mine</p>'; n.modified = Date.now(); await saveNote(n);
+    need((await read(d, 'Clash.md')).includes('mine'), 'the save did not win');
+    const copy = (await allNotes()).find(x => x.title === 'Clash (folder copy)');
+    need(copy && copy.html.includes('external text') && await has(d, 'Clash (folder copy).md'), copy);
+  });
+
+  await test('while access is paused a save is remembered and written when access is back', async () => {
+    const d = await fresh();
+    const n = mk('Pause', '<p>old</p>'); await saveNote(n);
+    FS.state = 'needs';
+    n.html = '<p>new text</p>'; n.modified = Date.now(); await saveNote(n);
+    need((await loadNotes())[n.id].fpending === true && (await read(d, 'Pause.md')).includes('old'), 'not marked pending');
+    const nn = mk('Born paused', '<p>b</p>'); await saveNote(nn);
+    need(!(await has(d, 'Born paused.md')) && (await loadNotes())[nn.id].fpending === true, 'new note not pending');
+    FS.state = 'ready';
+    const r = await FS.pull(); need(r.pushed === 2, r);
+    need((await read(d, 'Pause.md')).includes('new text') && await has(d, 'Born paused.md'), 'not written');
+    need((await loadNotes())[n.id].fpending === false, 'still pending');
+  });
+
+  await test('a note deleted while access is paused does not come back', async () => {
+    const d = await fresh();
+    const n = mk('Doomed', '<p>x</p>'); await saveNote(n);
+    FS.state = 'needs'; await FS.remove(n); await chrome.storage.local.remove('note:' + n.id);
+    need(await has(d, 'Doomed.md'), 'file removed while paused?');
+    FS.state = 'ready';
+    const r = await FS.pull(); need(r.added === 0 && !(await has(d, 'Doomed.md')) && (await allNotes()).length === 0, r);
+  });
+
+  await test('one missing file goes to the Trash; most files missing are written back instead', async () => {
+    const d = await fresh();
+    for (let i = 0; i < 6; i++) await put(d, 'n' + i + '.md', 'text ' + i);
+    await FS.pull(); need((await allNotes()).length === 6, 'import');
+    await d.removeEntry('n0.md');
+    need((await FS.pull()).trashed === 1, 'single delete');
+    for (let i = 1; i < 6; i++) await d.removeEntry('n' + i + '.md');
+    const r = await FS.pull();
+    need(r.trashed === 0 && r.pushed === 5 && await has(d, 'n3.md'), r);
+    need((await allNotes()).filter(n => n.trashed).length === 1, 'wrong notes trashed');
+  });
+
+  await test('picking the same notes again links them instead of copying; another folder does not trash anything', async () => {
+    const d = await fresh();
+    const n = mk('Linked', '<p>x</p>'); await saveNote(n);
+    await FS.unlinkAll();
+    need(!(await loadNotes())[n.id].file, 'not unlinked');
+    const r = await FS.pull(); need(zero(r) && (await allNotes()).length === 1 && (await loadNotes())[n.id].file === 'Linked.md', r);
+    await FS.unlinkAll();
+    FS.dir = await root.getDirectoryHandle('empty' + (++seq), { create: true });
+    const r2 = await FS.pull(); need(zero(r2) && !(await loadNotes())[n.id].trashed, r2);
+  });
+
+  await test('Khmer and accented file names match on every read; upper-case extensions count', async () => {
+    const d = await fresh();
+    await put(d, 'កំណត់ត្រា.md', 'ខ្មែរ'); await put(d, 'Café.MD', 'x');
+    const r = await FS.pull(); need(r.added === 2, r);
+    need(zero(await FS.pull()) && (await allNotes()).length === 2, 'duplicates on the second read');
+  });
+
+  await test('a file over 5 MB is ignored', async () => {
+    const d = await fresh();
+    await put(d, 'Huge.md', 'x'.repeat(5 * 1024 * 1024 + 10)); await put(d, 'ok.md', 'fine');
+    const r = await FS.pull(); need(r.added === 1, r);
+  });
+
+  await test('two reads at once share one run and make no duplicates', async () => {
+    const d = await fresh();
+    await put(d, 'Once.md', 'x');
+    const [a, b] = await Promise.all([FS.pull(), FS.pull()]);
+    need(a === b && (await allNotes()).length === 1, [a, b]);
+  });
+
+  await test('a note in a notebook is written to its subfolder and read back as itself', async () => {
+    const d = await fresh();
+    const b = { id: newId(), name: 'Work', created: Date.now() }; NOTEBOOKS[b.id] = b; await chrome.storage.local.set({ ['nb:' + b.id]: b });
+    const n = mk('In book', '<p>x</p>', { nb: b.id }); await saveNote(n);
+    const w = await d.getDirectoryHandle('Work');
+    need(await has(w, 'In book.md'), 'not in the subfolder');
+    need(zero(await FS.pull()) && (await allNotes()).length === 1, 'read back as new');
+  });
+
+  await test('with the folder paused nothing is read or removed', async () => {
+    const d = await fresh();
+    const n = mk('Safe', '<p>x</p>'); await saveNote(n);
+    await d.removeEntry('Safe.md');
+    FS.state = 'needs'; FS.dir.queryPermission = async () => 'prompt';
+    const r = await FS.pull(); need(!r.ok && zero(r) && !(await loadNotes())[n.id].trashed, r);
+    delete FS.dir.queryPermission;
+  });
+
+  document.getElementById('sum').textContent = fail ? fail + ' failing' : 'All ' + rows.length + ' passed';
+  document.getElementById('sum').className = fail ? 'bad' : 'ok';
+  document.getElementById('out').innerHTML = rows.join('');
+  document.title = fail ? 'FAIL' : 'PASS';
+})();
+</script>

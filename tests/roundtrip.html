@@ -3,9 +3,9 @@
 <title>Flynn Notes – Markdown round trip</title>
 <style>body{font:14px/1.5 system-ui;margin:24px;max-width:900px}.ok{color:#2f9e44}.bad{color:#c92a2a;font-weight:700}pre{background:#f4f4f6;padding:8px;border-radius:6px;white-space:pre-wrap}</style>
 <h1>Markdown round trip</h1><p id="sum"></p><div id="out"></div>
-<script src="../js/markdown.js"></script>
-<script src="../js/find.js"></script>
-<script src="../js/paste.js"></script>
+<script src="../src/shared/js/markdown.js"></script>
+<script src="../src/sidepanel/find.js"></script>
+<script src="../src/sidepanel/paste.js"></script>
 <script src="cases.js"></script>
 <script>
 const rows = []; let fail = 0;
@@ -164,6 +164,15 @@ for (const [name, [html, want]] of Object.entries(PASTES)) {
   add('paste: ' + name, ok, 'in  : ' + show(html) + '\nwant: ' + show(want) + '\ngot : ' + show({ rich: r.rich, inline: r.inline, html: r.html, md }));
 }
 for (const [text, want] of PASTE_URLS) add('paste url: ' + show(text), PASTE.asUrl(text) === want, 'want ' + show(want) + ' got ' + show(PASTE.asUrl(text)));
+for (const [text, want] of PASTE_MD) add('paste markdown: ' + show(text), PASTE.looksLikeMarkdown(text) === want, 'want ' + want);
+{ // Markdown text pasted into Rich becomes clean editor HTML and reads back as the same Markdown
+  const md = '## Steps\n\n1. Open **Settings**\n2. Click `Save`\n\n```js\nlet a = 1;\n```', r = PASTE.clean(MD.toHtml(md));
+  add('paste markdown: a chat answer becomes formatted editor HTML', r.rich && /<h2>Steps<\/h2>/.test(r.html) && /<ol>/.test(r.html) && /<b>Settings<\/b>|<strong>Settings<\/strong>/.test(r.html) && /<pre/.test(r.html), r.html);
+  add('paste markdown: it reads back as the same Markdown', MD.fromHtml(r.html).trim() === md, show(MD.fromHtml(r.html)));
+  const evil = PASTE.clean(MD.toHtml('## Hi\n\n<script>alert(1)<\/script> [x](javascript:alert(1)) <img src=x onerror=alert(1)>'));
+  const ebox = document.createElement('div'); ebox.innerHTML = evil.html;   // inert: nothing here runs
+  add('paste markdown: script, javascript: links and event handlers never get through (they stay as harmless text)', !ebox.querySelector('script,img,iframe') && ![...ebox.querySelectorAll('*')].some(e => [...e.attributes].some(a => /^on/i.test(a.name) || /javascript:/i.test(a.value))), evil.html);
+}
 {
   const a = PASTE.mdLink('a[b]', 'https://x.com/a_(b) c'), h = MD.toHtml(a), el = document.createElement('div');
   el.innerHTML = h;

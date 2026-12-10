@@ -1,29 +1,57 @@
 {
   "manifest_version": 3,
   "name": "Flynn Notes",
-  "version": "2.16.0",
-  "description": "A modern notepad that lives in your browser's right-side panel. Fast writing, folder saving, your fonts, your shortcuts.",
-  "permissions": ["storage", "unlimitedStorage", "sidePanel", "contextMenus", "activeTab", "scripting"],
+  "version": "2.20.0",
+  "description": "A modern notepad that lives in your browser's right-side panel. Fast writing, two-way folder sync, your fonts, your shortcuts.",
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "sidePanel",
+    "contextMenus",
+    "activeTab",
+    "scripting"
+  ],
   "action": {
     "default_title": "Open Flynn Notes",
-    "default_icon": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+    "default_icon": {
+      "16": "src/assets/icons/16.png",
+      "48": "src/assets/icons/48.png",
+      "128": "src/assets/icons/128.png"
+    }
   },
-  "side_panel": { "default_path": "pages/sidepanel.html" },
-  "options_ui": { "page": "pages/options.html", "open_in_tab": true },
-  "background": { "service_worker": "js/background.js" },
+  "side_panel": {
+    "default_path": "src/sidepanel/sidepanel.html"
+  },
+  "options_ui": {
+    "page": "src/options/options.html",
+    "open_in_tab": true
+  },
+  "background": {
+    "service_worker": "src/background/background.js"
+  },
   "commands": {
     "open-side-panel": {
-      "suggested_key": { "default": "Alt+Shift+S" },
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
       "description": "Open Flynn Notes side panel"
     },
     "open-full-page": {
-      "suggested_key": { "default": "Alt+Shift+F" },
+      "suggested_key": {
+        "default": "Alt+Shift+F"
+      },
       "description": "Open Flynn Notes as a full page"
     },
     "new-note": {
-      "suggested_key": { "default": "Alt+Shift+N" },
+      "suggested_key": {
+        "default": "Alt+Shift+N"
+      },
       "description": "Open Flynn Notes and start a new note"
     }
   },
-  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+  "icons": {
+    "16": "src/assets/icons/16.png",
+    "48": "src/assets/icons/48.png",
+    "128": "src/assets/icons/128.png"
+  }
 }

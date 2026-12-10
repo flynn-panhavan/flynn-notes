@@ -1,0 +1,58 @@
+/* ==========================================================================
+   Flynn Notes - theme bridge for Soft Glass
+   The tokens, accents (teal is the default), fonts and components come from
+   soft-glass/soft-glass.css, which every page loads BEFORE this file.
+   This file only holds what Flynn Notes needs on top of the kit:
+     1. accent previews for the Settings swatches ([data-accent-preview])
+     2. the few tokens the app's own CSS still names that the kit does not
+        (--warn, --accent-fill-end / -hover and the gradients built from them)
+   Do not add colour literals here. Stitch (the alternate skin) is skin-stitch.css.
+   ========================================================================== */
+
+/* 1. Gradients keep working in every skin and in Anime Night, which set
+      --accent-fill-end themselves. Under the kit, the end colour is --accent-strong. */
+:root {
+  --accent-fill-end: var(--accent-strong);
+  --accent-fill-hover: color-mix(in srgb, var(--accent-strong) 80%, black);
+  --accent-gradient: linear-gradient(90deg, var(--accent-fill), var(--accent-fill-end));
+  --accent-gradient-hover: linear-gradient(90deg, var(--accent-fill-end), var(--accent-fill-hover));
+  --warn: light-dark(#d97706, #e59a2e);
+}
+
+/* 2. Accent previews: the same values as the kit's accents, scoped to a swatch. */
+[data-accent-preview="teal"] {
+  --accent-fill:#208179;
+  --accent-rgb:39,143,134;
+  --accent:#278f86;
+  --accent-strong:#1a6b64;
+  --accent-hover:light-dark(#185f59,#6fd0c6);
+  --accent-soft:light-dark(rgba(39,143,134,.12),rgba(39,143,134,.2));
+  --accent-text:light-dark(#1d6f68,#6fd0c6);
+}
+[data-accent-preview="terracotta"] {
+  --accent-fill:#b06046;
+  --accent-rgb:217,119,87;
+  --accent:#d97757;
+  --accent-strong:#98452b;
+  --accent-hover:light-dark(#a44b2c,#e08a6b);
+  --accent-soft:light-dark(rgba(217,119,87,.12),rgba(217,119,87,.18));
+  --accent-text:light-dark(#a75234,#e08a6b);
+}
+[data-accent-preview="blue"] {
+  --accent-fill:#3f70bf;
+  --accent-rgb:74,127,212;
+  --accent:#4a7fd4;
+  --accent-strong:#2f5ea8;
+  --accent-hover:light-dark(#2b5399,#8fb3f0);
+  --accent-soft:light-dark(rgba(74,127,212,.12),rgba(74,127,212,.2));
+  --accent-text:light-dark(#3566b8,#8fb3f0);
+}
+[data-accent-preview="lavender"] {
+  --accent-fill:#6d62bf;
+  --accent-rgb:123,111,208;
+  --accent:#7b6fd0;
+  --accent-strong:#5a4fa8;
+  --accent-hover:light-dark(#51459f,#b3a9ee);
+  --accent-soft:light-dark(rgba(123,111,208,.12),rgba(123,111,208,.2));
+  --accent-text:light-dark(#6558b8,#b3a9ee);
+}

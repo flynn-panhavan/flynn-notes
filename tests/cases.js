@@ -240,4 +240,28 @@ const HOSTILE = [
   '<textarea><script>alert(1)</script></textarea><select><option>o</option></select>',
   '<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>',
 ];
-if (typeof module !== 'undefined') module.exports = { STABLE, HTML, SAFETY, MOVES, NOMOVES, FINDS, FIND_ERRORS, REPLACES, PASTES, PASTE_URLS, HOSTILE };
+/* PASTE_MD: [clipboard plain text, is it Markdown?]. A chat answer copied with its Copy button must be recognised;
+   code, shell comments and ordinary sentences must stay plain text. */
+const PASTE_MD = [
+  ['## Steps\n\n1. Open **Settings**\n2. Click `Save`\n', true],
+  ['# Title\n\nSome text with a [link](https://example.com/x) in it.', true],
+  ['- one\n- two\n- three', true],
+  ['1. first\n2. second', true],
+  ['```python\nprint("hi")\n```', true],
+  ['| a | b |\n|---|---|\n| 1 | 2 |', true],
+  ['Use **bold** and `code` together.', true],
+  ['## Only a heading\nand a sentence under it with `code`', true],
+  ['> a quote\n> more\n\n## Heading', true],
+  ['# install deps', false],
+  ['# a\n# b\nx = 1;\ny = 2;', false],
+  ['function f() {\n  return 1;\n}', false],
+  ['#!/bin/bash\n# run it\necho hi', false],
+  ['just a normal sentence, nothing special.', false],
+  ['two lines\nof ordinary text', false],
+  ['price is 5*3 and 2*4', false],
+  ['one `code` mark only', false],
+  ['', false],
+  ['- a single list line', false],
+];
+
+if (typeof module !== 'undefined') module.exports = { STABLE, HTML, SAFETY, MOVES, NOMOVES, FINDS, FIND_ERRORS, REPLACES, PASTES, PASTE_URLS, PASTE_MD, HOSTILE };
