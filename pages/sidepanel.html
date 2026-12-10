@@ -75,6 +75,41 @@
       <button id="fullBtn" class="act full" title="Open as full page" aria-label="Open as full page"><i class="fa-solid fa-up-right-and-down-left-from-center"></i></button>
     </div>
 
+    <div id="viewbar" role="toolbar" aria-label="View">
+      <div id="viewSeg" class="sg-seg" role="group" aria-label="Note view">
+        <button data-mode="rich" aria-pressed="true" title="Rich text"><i class="fa-solid fa-pen-nib"></i><span>Rich</span></button>
+        <button data-mode="source" aria-pressed="false" title="Markdown source"><i class="fa-solid fa-code"></i><span>Markdown</span></button>
+        <button data-mode="split" aria-pressed="false" title="Markdown and live preview"><i class="fa-solid fa-table-columns"></i><span>Split</span></button>
+        <button data-mode="read" aria-pressed="false" title="Reader"><i class="fa-solid fa-book-open-reader"></i><span>Read</span></button>
+      </div>
+      <span class="grow"></span>
+      <button id="readBtn" class="ib" title="Reader settings"><i class="fa-solid fa-font"></i></button>
+      <button id="findBtn" class="ib" title="Find and replace (Ctrl+F)" aria-label="Find and replace"><i class="fa-solid fa-magnifying-glass"></i></button>
+      <button id="outlineBtn" class="ib" title="Outline"><i class="fa-solid fa-bars-staggered"></i></button>
+    </div>
+
+    <div id="findbar" role="search" aria-label="Find and replace" hidden>
+      <div class="fb-row">
+        <button id="fbToggle" class="ib" title="Show replace" aria-label="Show replace" aria-expanded="false"><i class="fa-solid fa-chevron-right"></i></button>
+        <div class="fb-field">
+          <input id="fbFind" placeholder="Find" autocomplete="off" spellcheck="false" aria-label="Find">
+          <button id="fbCase" type="button" class="fb-opt" aria-pressed="false" title="Match case (Alt+C)">Aa</button>
+          <button id="fbWord" type="button" class="fb-opt" aria-pressed="false" title="Whole word (Alt+W)"><span class="fb-ab">ab</span></button>
+          <button id="fbRegex" type="button" class="fb-opt" aria-pressed="false" title="Regular expression (Alt+R)">.*</button>
+        </div>
+        <span id="fbCount" aria-live="polite"></span>
+        <button id="fbPrev" class="ib" title="Previous match (Shift+Enter)" aria-label="Previous match"><i class="fa-solid fa-chevron-up"></i></button>
+        <button id="fbNext" class="ib" title="Next match (Enter)" aria-label="Next match"><i class="fa-solid fa-chevron-down"></i></button>
+        <button id="fbClose" class="ib" title="Close (Esc)" aria-label="Close find"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="fb-row fb-rep" hidden>
+        <span class="fb-pad"></span>
+        <div class="fb-field"><input id="fbRepl" placeholder="Replace with" autocomplete="off" spellcheck="false" aria-label="Replace with"></div>
+        <button id="fbOne" type="button" class="ghost" title="Replace this match (Enter)">Replace</button>
+        <button id="fbAll" type="button" class="ghost" title="Replace all matches (Ctrl+Alt+Enter)">All</button>
+      </div>
+    </div>
+
     <div id="tools" role="toolbar" aria-label="Formatting">
       <div class="grp">
         <select id="fontSel" title="Font"></select>
@@ -93,6 +128,7 @@
       <div class="grp">
         <button data-cmd="h1" class="t">H1</button>
         <button data-cmd="h2" class="t">H2</button>
+        <button data-cmd="h3" class="t">H3</button>
         <button data-cmd="p"><i class="fa-solid fa-paragraph"></i></button>
       </div>
       <div class="grp">
@@ -112,6 +148,35 @@
         <button data-cmd="pinTools"><i class="fa-solid fa-thumbtack"></i></button>
         <button data-cmd="toggleTools"><i class="fa-solid fa-eye-slash"></i></button>
       </div>
+      <div class="grp md">
+        <button data-md="bold" title="Bold (Ctrl+B)"><i class="fa-solid fa-bold"></i></button>
+        <button data-md="italic" title="Italic (Ctrl+I)"><i class="fa-solid fa-italic"></i></button>
+        <button data-md="strike" title="Strikethrough"><i class="fa-solid fa-strikethrough"></i></button>
+        <button data-md="mark" title="Highlight"><i class="fa-solid fa-highlighter"></i></button>
+        <button data-md="code" title="Inline code"><i class="fa-solid fa-code"></i></button>
+      </div>
+      <div class="grp md">
+        <button data-md="h1" class="t" title="Heading 1">H1</button>
+        <button data-md="h2" class="t" title="Heading 2">H2</button>
+        <button data-md="h3" class="t" title="Heading 3">H3</button>
+      </div>
+      <div class="grp md">
+        <button data-md="ul" title="Bullet list"><i class="fa-solid fa-list-ul"></i></button>
+        <button data-md="ol" title="Numbered list"><i class="fa-solid fa-list-ol"></i></button>
+        <button data-md="task" title="Task list"><i class="fa-regular fa-square-check"></i></button>
+        <button data-md="quote" title="Quote"><i class="fa-solid fa-quote-left"></i></button>
+      </div>
+      <div class="grp md">
+        <button data-md="link" title="Link (Ctrl+K)"><i class="fa-solid fa-link"></i></button>
+        <button data-md="image" title="Image"><i class="fa-regular fa-image"></i></button>
+        <button data-md="table" title="Table"><i class="fa-solid fa-table"></i></button>
+        <button data-md="fence" title="Code block"><i class="fa-solid fa-terminal"></i></button>
+        <button data-md="hr" title="Horizontal line"><i class="fa-solid fa-minus"></i></button>
+      </div>
+      <div class="grp md">
+        <button data-cmd="pinTools" title="Pin toolbar"><i class="fa-solid fa-thumbtack"></i></button>
+        <button data-cmd="toggleTools" title="Hide toolbar"><i class="fa-solid fa-eye-slash"></i></button>
+      </div>
     </div>
 
     <form id="linkbar" hidden>
@@ -129,6 +194,11 @@
     </div>
 
     <div id="editor" contenteditable="true" spellcheck="true" data-placeholder="Start writing…" role="textbox" aria-multiline="true" aria-label="Note"></div>
+
+    <div id="mdwrap">
+      <textarea id="source" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Markdown source" placeholder="Write Markdown…"></textarea>
+      <article id="preview" aria-label="Preview"></article>
+    </div>
 
     <div id="codeHeads" aria-hidden="false"></div>
 
@@ -149,6 +219,7 @@
     <button data-m="trash"><i class="fa-solid fa-trash-can"></i><span>Move to Trash</span></button>
     <hr>
     <button data-m="download"><i class="fa-solid fa-file-arrow-down"></i><span>Download as Markdown</span></button>
+    <button data-m="copymd"><i class="fa-regular fa-copy"></i><span>Copy as Markdown</span></button>
     <button data-m="pdf"><i class="fa-solid fa-print"></i><span>Print / save as PDF</span></button>
     <button data-m="import"><i class="fa-solid fa-file-import"></i><span>Import .md / .txt files</span></button>
     <hr>
@@ -159,6 +230,13 @@
     <button data-m="tab"><i class="fa-solid fa-up-right-and-down-left-from-center"></i><span>Open as full page</span></button>
     <button data-m="settings"><i class="fa-solid fa-gear"></i><span>Settings</span></button>
   </div>
+  <div id="outlinePop" class="pop" hidden></div>
+  <div id="readPop" class="pop" hidden>
+    <div class="rp-row"><span>Text size</span><div class="rp-step"><button data-rd="size-" aria-label="Smaller">A−</button><b id="rdSize">17</b><button data-rd="size+" aria-label="Larger">A+</button></div></div>
+    <div class="rp-row"><span>Line spacing</span><div class="sg-seg" data-rd-group="lh"><button data-lh="1.55">Tight</button><button data-lh="1.8">Normal</button><button data-lh="2.05">Airy</button></div></div>
+    <div class="rp-row"><span>Width</span><div class="sg-seg" data-rd-group="width"><button data-width="560">Narrow</button><button data-width="720">Medium</button><button data-width="980">Wide</button></div></div>
+    <div class="rp-row"><span>Font</span><select id="rdFont" aria-label="Reader font"></select></div>
+  </div>
   <div id="colorPop" class="pop" hidden></div>
   <div id="nbPop" class="pop" hidden></div>
   <div id="ctxMenu" class="pop" hidden></div>
@@ -167,6 +245,9 @@
   <div id="toast" role="status" hidden></div>
 </div>
 <script src="../js/sg-motion.js"></script>
+<script src="../js/markdown.js"></script>
+<script src="../js/find.js"></script>
+<script src="../js/paste.js"></script>
 <script src="../js/shared.js"></script>
 <script src="../js/app.js"></script>
 <script src="../js/spotlight.js" defer></script>

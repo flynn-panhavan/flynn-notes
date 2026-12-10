@@ -46,12 +46,20 @@ const fmt = (ts) =>
             : "numeric",
       });
 let toastTimer;
-function toast(msg) {
+function toast(msg, action) {
   const t = $("#toast");
   t.textContent = msg;
+  if (action) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "toast-act";
+    b.textContent = action.label;
+    b.onclick = () => { t.hidden = true; action.fn(); };
+    t.append(" ", b);
+  }
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), 2400);
+  toastTimer = setTimeout(() => (t.hidden = true), action ? 5000 : 2400);
 }
 const setStatus = (txt, busy, icon) => {
   const s = $("#status"),
@@ -100,6 +108,7 @@ function applyPrefs() {
     $(btn).title = k ? `${label} (${k})` : label;
   }
   paintToolbar();
+  applyReader();
   showDefaults();
   if (dirty && activeId) {
     clearTimeout(intervalTimer);
@@ -119,10 +128,13 @@ function paintToolbar() {
     pk = keysFor(prefs, "pinTools")[0];
   $("#toolsBtn").title =
     (hidden ? "Show toolbar" : "Hide toolbar") + (hk ? ` (${hk})` : "");
-  $('[data-cmd="pinTools"]').classList.toggle("on", pinned);
-  $('[data-cmd="pinTools"]').title =
-    (pinned ? "Unpin toolbar" : "Pin toolbar") + (pk ? ` (${pk})` : "");
-  $('[data-cmd="toggleTools"]').title = "Hide toolbar" + (hk ? ` (${hk})` : "");
+  document.querySelectorAll('[data-cmd="pinTools"]').forEach((b) => {
+    b.classList.toggle("on", pinned);
+    b.title = (pinned ? "Unpin toolbar" : "Pin toolbar") + (pk ? ` (${pk})` : "");
+  });
+  document.querySelectorAll('[data-cmd="toggleTools"]').forEach((b) => {
+    b.title = "Hide toolbar" + (hk ? ` (${hk})` : "");
+  });
   $('[data-m="tools"] .tick').style.visibility = hidden ? "hidden" : "visible";
   $('[data-m="pintools"] .tick').style.visibility = pinned
     ? "visible"
@@ -318,6 +330,7 @@ function scheduleSave() {
 function writeDraft() {
   clearTimeout(draftTimer);
   if (!dirty || !activeId || !notes[activeId]) return;
+  if (srcDirty) applySource();
   const d = {
     html: editor.innerHTML,
     title: titleEl.value.trim(),
@@ -332,6 +345,8 @@ function touch() {
   paintSave();
   scheduleSave();
   updateCounts();
+  if (!outlinePop.hidden) renderOutline();
+  if (findOpen()) scheduleFind();
   cancelAnimationFrame(markRaf);
   markRaf = requestAnimationFrame(() => syncMarkers());
 }
@@ -341,6 +356,7 @@ async function flush() {
   clearTimeout(draftTimer);
   intervalTimer = null;
   if (!dirty || !activeId || !notes[activeId]) return;
+  if (srcDirty) applySource(); // typing in the Markdown view: rebuild the HTML before it is saved
   dirty = false;
   paintSave();
   const id = activeId;
@@ -423,6 +439,7 @@ function paintActions() {
   $("#pinBtn").hidden = $("#favBtn").hidden = $("#moreBtn").hidden = tr;
   $("#trashBar").hidden = !tr;
   editor.contentEditable = String(!tr);
+  src.readOnly = tr;
   titleEl.readOnly = tr;
   $("#tools").style.opacity = tr ? 0.4 : 1;
   $("#tools").style.pointerEvents = tr ? "none" : "";
@@ -446,6 +463,7 @@ function loadActive() {
   paintActions();
   updateCounts();
   updateMeta();
+  refreshViews();
   showDefaults();
   paintSave();
   if (dirty) {
@@ -471,6 +489,7 @@ async function openNote(id, focus) {
 }
 async function newNote() {
   await leave();
+  if (mode === "read") setMode("rich", { noSave: true });
   const now = Date.now(),
     nb = curNb()?.id;
   const n = {
@@ -857,6 +876,12 @@ menu.addEventListener("click", async (e) => {
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       break;
     }
+    case "copymd":
+      navigator.clipboard
+        .writeText(currentMd())
+        .then(() => toast("Markdown copied"))
+        .catch(() => toast("Could not copy"));
+      break;
     case "pdf":
       printNote();
       break;
@@ -1143,6 +1168,12 @@ const closest = (tag) => {
   return el && editor.contains(el) ? el : null;
 };
 function ex(cmd, val) {
+  if (cmd === "undo" && lastMove && lastMove.kind !== "text" && undoMove()) return;
+  if ((cmd === "undo" || cmd === "redo") && inSrcMode()) {
+    src.focus();
+    document.execCommand(cmd);
+    return;
+  }
   editor.focus();
   document.execCommand(cmd, false, val);
   touch();
@@ -1195,8 +1226,8 @@ function block(tag) {
     .toLowerCase()
     .replace(/[<>]/g, "");
   const target = cur === tag ? "p" : tag,
-    wasHead = /^h[1-3]$/.test(cur),
-    isHead = /^h[1-3]$/.test(target);
+    wasHead = /^h[1-6]$/.test(cur),
+    isHead = /^h[1-6]$/.test(target);
   document.execCommand("formatBlock", false, target);
   stripBlockSizing(selBlocks());
   if (wasHead && !isHead && document.queryCommandState("bold"))
@@ -1394,6 +1425,11 @@ const ACT = {
   highlight: () => openColors("back", $('[data-cmd="highlight"]')),
   h1: () => block("h1"),
   h2: () => block("h2"),
+  h3: () => block("h3"),
+  cycleView: () => cycleView(),
+  outline: () => toggleOutline(),
+  find: () => openFind(),
+  replace: () => openFind(true),
   p: () => block("p"),
   quote: () => block("blockquote"),
   code: () => block("pre"),
@@ -1541,6 +1577,7 @@ function refreshTools() {
     const b = (document.queryCommandValue("formatBlock") || "").toLowerCase();
     on("h1", b === "h1");
     on("h2", b === "h2");
+    on("h3", b === "h3");
     on("code", b === "pre");
     on("quote", b === "blockquote");
     on(
@@ -1823,7 +1860,9 @@ function tryAutoFormat(e) {
           ? "h1"
           : before === "##"
             ? "h2"
-            : before === ">"
+            : before === "###"
+              ? "h3"
+              : before === ">"
               ? "quote"
               : null;
   if (!cmd) return;
@@ -1867,11 +1906,11 @@ editor.addEventListener("blur", (e) => {
 });
 editor.addEventListener("paste", (e) => {
   e.preventDefault();
-  document.execCommand(
-    "insertText",
-    false,
-    e.clipboardData.getData("text/plain"),
-  );
+  const sel = getSelection(), inside = sel.rangeCount && editor.contains(sel.anchorNode);
+  const plan = pastePlan(e.clipboardData, { selected: inside && !sel.isCollapsed, code: !!closest("pre") || !!closest("code") });
+  if (plan.kind === "link") document.execCommand("createLink", false, plan.url);
+  else if (plan.kind === "html") { document.execCommand("insertHTML", false, plan.r.fragment); pasteHint(); }
+  else document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
 });
 editor.addEventListener("click", (e) => {
   const a = e.target.closest("a");
@@ -2019,6 +2058,889 @@ nbHeader.addEventListener("click", (e) => {
   nbHeader.classList.toggle("closed");
 });
 
+/* ---------- Markdown views: Rich · Markdown · Split · Read ----------
+   The note is still stored as HTML (editor.innerHTML). The Markdown text is a view of it:
+   - switching to Markdown/Split writes MD.fromHtml(html) into the textarea;
+   - typing there rebuilds the HTML with MD.toHtml (debounced, and always before a save);
+   - Split and Read draw their preview from the Markdown, so what you read is what the .md file will contain.
+   Editing in Markdown drops what Markdown cannot express (font family / size spans). Viewing never changes the note. */
+const src = $("#source"),
+  preview = $("#preview"),
+  outlineBtn = $("#outlineBtn"),
+  outlinePop = $("#outlinePop"),
+  readPop = $("#readPop");
+const MODES = ["rich", "source", "split", "read"];
+let mode = "rich",
+  srcDirty = false,
+  srcTimer = 0;
+const inSrcMode = () => mode === "source" || mode === "split";
+const currentMd = () => (inSrcMode() ? src.value : MD.fromHtml(editor.innerHTML));
+
+function applySource() {
+  clearTimeout(srcTimer);
+  if (!srcDirty) return;
+  srcDirty = false;
+  editor.innerHTML = MD.toHtml(src.value);
+  updateCounts();
+  if (mode === "split") renderPreview(src.value);
+  if (!outlinePop.hidden) renderOutline();
+}
+function renderPreview(md) {
+  const top = preview.scrollTop;
+  let head = "";
+  if (mode === "read") {
+    const n = notes[activeId] || {};
+    const words = md.trim() ? md.trim().split(/\s+/).length : 0;
+    head =
+      `<header class="rd-head"><h1>${mdEsc(titleEl.value.trim() || titleOf(n))}</h1>` +
+      `<p>Edited ${mdEsc(fmt(n.modified || Date.now()))} · ${Math.max(1, Math.ceil(words / 200))} min read · ${words} words</p></header>`;
+  }
+  preview.innerHTML = head + MD.toHtml(md);
+  for (const pre of preview.querySelectorAll("pre")) {
+    pre.dataset.src = pre.textContent;
+    pre.insertAdjacentHTML("beforeend", '<button type="button" class="pv-copy" contenteditable="false"><i class="fa-regular fa-copy"></i><span>Copy</span></button>');
+  }
+  for (const a of preview.querySelectorAll("a")) { a.target = "_blank"; a.rel = "noopener noreferrer"; }
+  preview.scrollTop = top;
+}
+function refreshViews() {
+  clearTimeout(srcTimer);
+  srcDirty = false;
+  findAnchor = null;
+  if (mode === "rich") { if (findOpen()) runFind(); return; }
+  const md = MD.fromHtml(editor.innerHTML);
+  if (inSrcMode()) {
+    src.value = md;
+    src.setSelectionRange(0, 0);
+    src.scrollTop = 0;
+  }
+  if (mode === "split" || mode === "read") renderPreview(md);
+  if (!outlinePop.hidden) renderOutline();
+  if (findOpen()) runFind();
+}
+function setMode(m, opt = {}) {
+  if (!MODES.includes(m)) m = "rich";
+  if (inSrcMode()) applySource();
+  mode = m;
+  pane.dataset.mode = m;
+  document.querySelectorAll("#viewSeg [data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
+  outlineBtn.classList.toggle("on", !outlinePop.hidden);
+  readPop.hidden = true;
+  refreshViews();
+  if (!opt.noSave && prefs.viewMode !== m) { prefs.viewMode = m; savePrefs(prefs); }
+  if (opt.focus) (m === "rich" ? editor : src).focus({ preventScroll: true });
+  layoutHeads();
+}
+$("#viewSeg").addEventListener("mousedown", (e) => e.preventDefault());
+$("#viewSeg").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-mode]");
+  if (b) setMode(b.dataset.mode, { focus: true });
+});
+const cycleView = () => setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length], { focus: true });
+
+src.addEventListener("input", () => {
+  srcDirty = true;
+  touch();
+  clearTimeout(srcTimer);
+  srcTimer = setTimeout(applySource, mode === "split" ? 120 : 450);
+});
+src.addEventListener("blur", () => {
+  applySource();
+  if (saveMode() === "instant") flush();
+  else if (dirty) { clearTimeout(draftTimer); draftTimer = setTimeout(writeDraft, 300); }
+});
+src.addEventListener("scroll", () => {
+  if (mode !== "split") return;
+  const max = src.scrollHeight - src.clientHeight, pmax = preview.scrollHeight - preview.clientHeight;
+  preview.scrollTop = max > 0 ? (src.scrollTop / max) * pmax : 0;
+}, { passive: true });
+
+/* ----- editing helpers for the Markdown textarea (execCommand keeps native undo working) ----- */
+function edit(from, to, text, selFrom, selTo) {
+  src.focus();
+  src.setSelectionRange(from, to);
+  if (text === "" && from !== to) document.execCommand("delete");
+  else if (text !== "") document.execCommand("insertText", false, text);
+  if (selFrom != null) src.setSelectionRange(selFrom, selTo ?? selFrom);
+}
+function wrapSel(open, close, ph) {
+  const v = src.value, s = src.selectionStart, e = src.selectionEnd, sel = v.slice(s, e);
+  const around = s !== e || true;
+  if (around && v.slice(s - open.length, s) === open && v.slice(e, e + close.length) === close && !(open === "*" && (v[s - 2] === "*" || v[e + 1] === "*")))
+    return edit(s - open.length, e + close.length, sel, s - open.length, s - open.length + sel.length);
+  if (sel.length >= open.length + close.length && sel.startsWith(open) && sel.endsWith(close) && !(open === "*" && sel.startsWith("**")))
+    return edit(s, e, sel.slice(open.length, sel.length - close.length), s, e - open.length - close.length);
+  if (s === e) return edit(s, e, open + ph + close, s + open.length, s + open.length + ph.length);
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(sel);
+  if (!m[2]) return;
+  const text = m[1] + open + m[2] + close + m[3];
+  edit(s, e, text, s + m[1].length + open.length, s + m[1].length + open.length + m[2].length);
+}
+function lineRange() {
+  const v = src.value, s = src.selectionStart;
+  let e = src.selectionEnd;
+  if (e > s && v[e - 1] === "\n") e--;
+  const ls = v.lastIndexOf("\n", s - 1) + 1;
+  let le = v.indexOf("\n", e);
+  if (le < 0) le = v.length;
+  return [ls, le];
+}
+const STRIP = /^(\s*)(?:[-+*]|\d+[.)]|>+)\s+(?:\[[ xX]\]\s+)?/;
+function linePrefix(kind) {
+  const [ls, le] = lineRange();
+  const lines = src.value.slice(ls, le).split("\n");
+  const body = lines.filter((l) => l.trim());
+  const has = {
+    ul: (l) => /^\s*[-+*]\s+(?!\[[ xX]\])/.test(l),
+    ol: (l) => /^\s*\d+[.)]\s+/.test(l),
+    task: (l) => /^\s*[-+*]\s+\[[ xX]\]\s+/.test(l),
+    quote: (l) => /^\s*>\s?/.test(l),
+  }[kind];
+  const off = body.length && body.every(has);
+  let n = 0;
+  const out = lines.map((l) => {
+    if (!l.trim()) return l;
+    const m = STRIP.exec(l);
+    const indent = (m ? m[1] : /^\s*/.exec(l)[0]);
+    const text = l.slice(m ? m[0].length : indent.length);
+    if (off) return indent + text;
+    n++;
+    return indent + (kind === "ul" ? "- " : kind === "ol" ? `${n}. ` : kind === "task" ? "- [ ] " : "> ") + text;
+  }).join("\n");
+  edit(ls, le, out, ls, ls + out.length);
+}
+function heading(level) {
+  const [ls, le] = lineRange();
+  const lines = src.value.slice(ls, le).split("\n");
+  const body = lines.filter((l) => l.trim());
+  const off = body.length && body.every((l) => new RegExp(`^#{${level}}\\s`).test(l));
+  const out = lines.map((l) => (l.trim() ? (off ? "" : "#".repeat(level) + " ") + l.replace(/^#{1,6}\s+/, "") : l)).join("\n");
+  edit(ls, le, out, ls, ls + out.length);
+}
+function atLineStart(s) { return s === 0 || src.value[s - 1] === "\n"; }
+function insertBlock(text, selFrom, selTo) {
+  const v = src.value, s = src.selectionStart, e = src.selectionEnd;
+  const pre = s === 0 ? "" : v[s - 1] === "\n" ? (v[s - 2] === "\n" || s === 1 ? "" : "\n") : "\n\n";
+  const post = e >= v.length ? "\n" : v[e] === "\n" ? (v[e + 1] === "\n" ? "" : "\n") : "\n\n";
+  edit(s, e, pre + text + post, s + pre.length + selFrom, s + pre.length + selTo);
+}
+function insertLinkLike(image) {
+  const v = src.value, s = src.selectionStart, e = src.selectionEnd, sel = v.slice(s, e);
+  const bang = image ? "!" : "";
+  if (/^https?:\/\/\S+$/.test(sel)) {
+    const label = image ? "alt" : "link";
+    return edit(s, e, `${bang}[${label}](${sel})`, s + bang.length + 1, s + bang.length + 1 + label.length);
+  }
+  const label = sel || (image ? "alt text" : "link text");
+  const text = `${bang}[${label}](https://)`;
+  const u = s + bang.length + label.length + 3;
+  edit(s, e, text, u, u + 8);
+}
+function indentLines(outdent) {
+  const v = src.value, s = src.selectionStart, e = src.selectionEnd;
+  const [ls, le] = lineRange();
+  const lines = v.slice(ls, le).split("\n");
+  const inList = (l) => /^\s*(?:[-+*]|\d+[.)]|>)\s/.test(l);
+  if (!outdent && s === e && !inList(lines[0])) return edit(s, e, "  ", s + 2);
+  const out = lines.map((l) => (outdent ? l.replace(/^(?:\t| {1,2})/, "") : l.trim() ? "  " + l : l)).join("\n");
+  const d = out.length - (le - ls);
+  edit(ls, le, out, s === e ? Math.max(ls, s + (d && lines.length === 1 ? d : 0)) : ls, s === e ? undefined : ls + out.length);
+}
+function continueList() {
+  const v = src.value, s = src.selectionStart;
+  if (s !== src.selectionEnd) return false;
+  const ls = v.lastIndexOf("\n", s - 1) + 1;
+  let le = v.indexOf("\n", s);
+  if (le < 0) le = v.length;
+  if (s !== le) return false;
+  const line = v.slice(ls, le);
+  const fence = v.slice(0, ls).match(/^ {0,3}(```|~~~)/gm);
+  if (fence && fence.length % 2) return false; // inside a code block
+  let m = /^(\s*)(?:([-+*])|(\d+)([.)]))(\s+)(\[[ xX]\]\s+)?(.*)$/.exec(line);
+  if (m) {
+    if (!m[7].trim()) { edit(ls, le, "", ls); return true; }
+    const marker = m[2] || `${+m[3] + 1}${m[4]}`;
+    edit(s, s, "\n" + m[1] + marker + m[5] + (m[6] ? "[ ] " : ""));
+    return true;
+  }
+  m = /^(\s*(?:>\s?)+)(.*)$/.exec(line);
+  if (m) {
+    if (!m[2].trim()) { edit(ls, le, "", ls); return true; }
+    edit(s, s, "\n" + m[1]);
+    return true;
+  }
+  return false;
+}
+const MD_ACT = {
+  bold: () => wrapSel("**", "**", "bold"),
+  italic: () => wrapSel("*", "*", "italic"),
+  strike: () => wrapSel("~~", "~~", "text"),
+  mark: () => wrapSel("==", "==", "text"),
+  code: () => wrapSel("`", "`", "code"),
+  h1: () => heading(1),
+  h2: () => heading(2),
+  h3: () => heading(3),
+  ul: () => linePrefix("ul"),
+  ol: () => linePrefix("ol"),
+  task: () => linePrefix("task"),
+  quote: () => linePrefix("quote"),
+  link: () => insertLinkLike(false),
+  image: () => insertLinkLike(true),
+  hr: () => insertBlock("---", 3, 3),
+  fence: () => {
+    const v = src.value, s = src.selectionStart, e = src.selectionEnd, sel = v.slice(s, e);
+    insertBlock("```\n" + sel + "\n```", 4, 4 + sel.length);
+  },
+  table: () => insertBlock("| Column | Column |\n| --- | --- |\n|  |  |", 2, 8),
+};
+$("#tools").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-md]");
+  if (b && MD_ACT[b.dataset.md] && inSrcMode()) MD_ACT[b.dataset.md]();
+});
+src.addEventListener("keydown", (e) => {
+  if (e.isComposing) return;
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (mod && !e.altKey && !e.shiftKey && k === "z" && lastMove?.kind === "textsnap" && undoMove()) { e.preventDefault(); return; }
+  if (mod && !e.altKey) {
+    const hit = !e.shiftKey ? { b: "bold", i: "italic", k: "link" }[k] : k === "x" ? "strike" : null;
+    if (hit) { e.preventDefault(); MD_ACT[hit](); return; }
+  }
+  if (e.key === "Tab" && !mod && !e.altKey) { e.preventDefault(); indentLines(e.shiftKey); return; }
+  if (e.key === "Enter" && !e.shiftKey && !mod && !e.altKey && continueList()) e.preventDefault();
+});
+
+/* ----- preview clicks: copy buttons, links, footnotes, task boxes (Read mode) ----- */
+preview.addEventListener("click", (e) => {
+  const copy = e.target.closest(".pv-copy");
+  if (copy) {
+    const pre = copy.closest("pre");
+    navigator.clipboard.writeText(pre.dataset.src || "").then(() => {
+      copy.classList.add("ok");
+      copy.querySelector("span").textContent = "Copied";
+      setTimeout(() => { copy.classList.remove("ok"); copy.querySelector("span").textContent = "Copy"; }, 1500);
+    }).catch(() => toast("Could not copy"));
+    return;
+  }
+  const a = e.target.closest("a");
+  if (a) {
+    e.preventDefault();
+    if (/^https?:/i.test(a.href)) chrome.tabs.create({ url: a.href });
+    return;
+  }
+  const fn = e.target.closest("sup.fnref");
+  if (fn) {
+    preview.querySelector(`p.fndef[data-fn="${CSS.escape(fn.dataset.fn)}"]`)?.scrollIntoView({ block: "center" });
+    return;
+  }
+  const li = e.target.closest("li");
+  if (mode === "read" && li && li.parentElement.matches("ul.check") && e.target === li && e.offsetX < 28 && !notes[activeId]?.trashed) {
+    const idx = [...preview.querySelectorAll("ul.check > li")].indexOf(li);
+    const real = [...editor.querySelectorAll("ul.check > li")][idx];
+    if (!real) return;
+    real.classList.toggle("done");
+    li.classList.toggle("done", real.classList.contains("done"));
+    touch();
+  }
+});
+
+/* ----- outline (all four views) ----- */
+function headings() {
+  if (inSrcMode()) return MD.outline(src.value);
+  const root = mode === "read" ? preview : editor;
+  return [...root.querySelectorAll("h1,h2,h3,h4,h5,h6")]
+    .filter((el) => !el.closest(".rd-head") && el.textContent.trim())
+    .map((el) => ({ level: +el.tagName[1], text: el.textContent.trim(), el }));
+}
+function currentHeading(hs) {
+  if (!hs.length) return -1;
+  let cur = 0;
+  if (inSrcMode()) {
+    const line = src.value.slice(0, src.selectionStart).split("\n").length - 1;
+    cur = -1;
+    hs.forEach((h, i) => { if (h.line <= line) cur = i; });
+  } else {
+    const top = (mode === "read" ? preview : editor).getBoundingClientRect().top;
+    hs.forEach((h, i) => { if (h.el.getBoundingClientRect().top - top <= 40) cur = i; });
+  }
+  return cur;
+}
+/* A heading can be dragged when the note is editable and the heading sits at the top level of the note
+   (a heading inside a quote cannot be pulled out without tearing the quote apart). */
+let olLevels = [];   // heading levels of the open outline; 0 = cannot be moved
+const canReorder = () => !!activeId && !notes[activeId]?.trashed;
+const movableHead = (h) => (inSrcMode() ? !h.quoted : h.el.parentNode === (mode === "read" ? preview : editor));
+function renderOutline(flash = -1) {
+  const hs = headings(), cur = currentHeading(hs), can = canReorder();
+  olLevels = hs.map((h) => (movableHead(h) ? h.level : 0));
+  const movable = (i) => can && olLevels[i] > 0;
+  outlinePop.innerHTML =
+    `<div class="ol-title"><span>Outline</span><span>${hs.length}</span></div>` +
+    (can && olLevels.filter(Boolean).length > 1 ? '<div class="ol-hint">Drag to move a section · Alt+↑ / ↓ with keys</div>' : "") +
+    (hs.length
+      ? hs.map((h, i) => `<button type="button" data-i="${i}" data-lv="${h.level}"${movable(i) ? ' draggable="true"' : ""} class="${i === cur ? "on" : ""}${i === flash ? " flash" : ""}" title="${mdEsc(h.text)}">${mdEsc(h.text)}${movable(i) ? '<span class="ol-grip" aria-hidden="true"></span>' : ""}</button>`).join("")
+      : '<div class="ol-empty">No headings yet. Start a line with # to add one.</div>');
+}
+function caretTop(idx) {
+  const m = document.createElement("div"), cs = getComputedStyle(src);
+  for (const p of ["fontFamily", "fontSize", "lineHeight", "letterSpacing", "tabSize", "paddingTop", "paddingBottom", "paddingLeft", "paddingRight"]) m.style[p] = cs[p];
+  m.style.cssText += ";position:absolute;visibility:hidden;left:-9999px;top:0;box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;width:" + src.clientWidth + "px";
+  m.textContent = src.value.slice(0, idx);
+  const mark = document.createElement("span");
+  mark.textContent = "​";
+  m.append(mark);
+  document.body.append(m);
+  const t = mark.offsetTop;
+  m.remove();
+  return t;
+}
+function jumpTo(i) {
+  const hs = headings(), h = hs[i];
+  if (!h) return;
+  if (inSrcMode()) {
+    const idx = src.value.split("\n").slice(0, h.line).reduce((a, l) => a + l.length + 1, 0);
+    src.focus();
+    src.setSelectionRange(idx, idx);
+    src.scrollTop = Math.max(0, caretTop(idx) - 14);
+    if (mode === "split") preview.querySelectorAll("h1,h2,h3,h4,h5,h6")[i]?.scrollIntoView({ block: "start" });
+    return;
+  }
+  h.el.scrollIntoView({ block: "start" });
+  if (mode === "rich" && editor.isContentEditable) {
+    const r = document.createRange();
+    r.selectNodeContents(h.el);
+    r.collapse(true);
+    editor.focus();
+    const s = getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+  }
+}
+function placePop(pop, anchor) {
+  const rect = anchor.getBoundingClientRect();
+  pop.hidden = false;
+  const w = pop.offsetWidth;
+  pop.style.top = rect.bottom + 6 + "px";
+  pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, rect.right - w)) + "px";
+}
+function toggleOutline(force) {
+  const open = force ?? outlinePop.hidden;
+  menu.hidden = colorPop.hidden = readPop.hidden = true;
+  if (!open) { outlinePop.hidden = true; outlineBtn.classList.remove("on"); return; }
+  renderOutline();
+  placePop(outlinePop, outlineBtn);
+  outlineBtn.classList.add("on");
+}
+outlineBtn.onclick = (e) => { e.stopPropagation(); toggleOutline(); };
+outlinePop.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const b = e.target.closest("[data-i]");
+  if (!b) return;
+  toggleOutline(false);
+  jumpTo(+b.dataset.i);
+});
+
+/* ----- outline: move a section (drag and drop, or Alt+Up / Alt+Down) -----
+   A section is a heading and everything under it, sub-headings included. The plan lives in markdown.js (MD.canMove,
+   MD.moveSection, MD.moveSectionDom) so it is tested without the browser.
+   - Markdown / Split: the textarea is edited with execCommand, so the move is one native undo step.
+   - Rich / Read: the editor's blocks are moved, which the browser cannot undo, so the move keeps a snapshot that
+     Back, Ctrl+Z and the toast's Undo restore for as long as nothing else has been typed. */
+let lastMove = null;   // the newest bulk edit (section move, replace all): { id, kind: "text" | "textsnap" | "dom", before, after }
+let dragFrom = -1;
+const editorHeadings = () => [...editor.querySelectorAll("h1,h2,h3,h4,h5,h6")].filter((el) => el.textContent.trim()).map((el) => ({ level: +el.tagName[1], text: el.textContent.trim(), el }));
+
+// Replace the Markdown box's text with `now`, editing only the part that differs. Returns { kind, before } or false.
+// Small edits go through execCommand, which makes them one native undo step (with Redo). execCommand gets very slow on
+// big edits (about 0.5 s for 40 KB, 2.6 s for 100 KB, 24 s for 300 KB), so a huge edit is written directly and the
+// caller keeps a snapshot for Undo instead ("textsnap").
+const NATIVE_EDIT_MAX = 24000;
+function spliceSource(now) {
+  const old = src.value;
+  if (old === now) return false;
+  let p = 0, q = 0;
+  while (p < old.length && p < now.length && old[p] === now[p]) p++;
+  while (q < old.length - p && q < now.length - p && old[old.length - 1 - q] === now[now.length - 1 - q]) q++;
+  if (p > 0 && /[\ud800-\udbff]/.test(old[p - 1])) p--;                       // never cut an emoji in half
+  if (q > 0 && /[\udc00-\udfff]/.test(old[old.length - q])) q--;
+  const mid = now.slice(p, now.length - q);
+  if (Math.max(old.length - q - p, mid.length) <= NATIVE_EDIT_MAX) {
+    edit(p, old.length - q, mid);
+    return src.value === now ? { kind: "text", before: old } : false;       // false if the browser refused the edit
+  }
+  src.setRangeText(mid, p, old.length - q, "end");
+  src.dispatchEvent(new Event("input", { bubbles: true }));                 // so the note is marked changed, saved and re-rendered
+  return src.value === now ? { kind: "textsnap", before: old } : false;
+}
+function moveSection(from, to) {
+  if (!canReorder()) return false;
+  const hs = headings(), h = hs[from];
+  if (!h || !MD.canMove(olLevels, from, to)) return false;
+  let at;
+  if (inSrcMode()) {
+    const res = MD.moveSection(src.value, from, to);
+    if (!res) return false;
+    const now = res.text, done = spliceSource(now);
+    if (!done) return false;
+    lastMove = { id: activeId, kind: done.kind, before: done.before, after: src.value };
+    at = res.index;
+    const line = MD.outline(now)[at]?.line ?? 0;
+    const idx = now.split("\n").slice(0, line).reduce((a, l) => a + l.length + 1, 0);
+    src.setSelectionRange(idx, idx);
+    src.scrollTop = Math.max(0, caretTop(idx) - 14);
+  } else {
+    const els = (mode === "read" ? editorHeadings() : hs).map((x) => x.el);
+    if (els.length !== hs.length) { toast("Sections in this note can't be moved from this view. Try the Rich view."); return false; }
+    const before = editor.innerHTML;
+    const res = MD.moveSectionDom(editor, els, from, to);
+    if (!res) return false;
+    lastMove = { id: activeId, kind: "dom", before, after: editor.innerHTML };
+    refreshViews();
+    touch();
+    at = editorHeadings().findIndex((x) => x.el === res.element);
+    headings()[at]?.el.scrollIntoView({ block: "nearest" });
+  }
+  renderOutline(at);
+  outlinePop.querySelector(".flash")?.scrollIntoView({ block: "nearest" });
+  const name = h.text.length > 36 ? h.text.slice(0, 35) + "…" : h.text;
+  toast(`Moved “${name}”`, { label: "Undo", fn: undoMove });
+  return true;
+}
+function undoMove() {
+  const m = lastMove;
+  if (!m || m.id !== activeId) return false;
+  if (m.kind === "text") {
+    if (!inSrcMode() || src.value !== m.after) return false;   // something else was typed since: leave it to normal undo
+    src.focus();
+    document.execCommand("undo");
+  } else if (m.kind === "textsnap") {
+    if (!inSrcMode() || src.value !== m.after) return false;
+    src.value = m.before;
+    src.dispatchEvent(new Event("input", { bubbles: true }));
+  } else {
+    if (editor.innerHTML !== m.after) return false;
+    editor.innerHTML = m.before;
+    refreshViews();
+    touch();
+  }
+  lastMove = null;
+  if (!outlinePop.hidden) renderOutline();
+  return true;
+}
+
+const olItem = (t) => t.closest?.("[data-i]");
+function dropSlot(e) {   // the heading the dragged section would go in front of (levels.length = the end), or -1
+  const b = olItem(e.target);
+  if (!b) return -1;
+  const r = b.getBoundingClientRect(), i = +b.dataset.i;
+  const k = e.clientY > r.top + r.height / 2 ? i + 1 : i;
+  return MD.canMove(olLevels, dragFrom, k) ? k : -1;
+}
+function paintDrop(k) {
+  for (const el of outlinePop.querySelectorAll(".drop-top,.drop-end")) el.classList.remove("drop-top", "drop-end");
+  if (k < 0) return;
+  const items = outlinePop.querySelectorAll("[data-i]");
+  (items[k] || items[items.length - 1]).classList.add(k < items.length ? "drop-top" : "drop-end");
+}
+function endDrag() {
+  dragFrom = -1;
+  paintDrop(-1);
+  outlinePop.classList.remove("is-dragging");
+  for (const el of outlinePop.querySelectorAll(".dragging,.in-section")) el.classList.remove("dragging", "in-section");
+}
+outlinePop.addEventListener("dragstart", (e) => {
+  const b = olItem(e.target);
+  if (!b || !b.draggable || !canReorder()) { e.preventDefault(); return; }
+  dragFrom = +b.dataset.i;
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("application/x-flynn-section", String(dragFrom));   // not text/plain, so the note itself ignores the drop
+  const end = MD.sectionEnd(olLevels, dragFrom);
+  for (const el of outlinePop.querySelectorAll("[data-i]")) {
+    const i = +el.dataset.i;
+    el.classList.toggle("dragging", i === dragFrom);
+    el.classList.toggle("in-section", i > dragFrom && i < end);   // the sub-headings that travel along
+  }
+  outlinePop.classList.add("is-dragging");
+});
+outlinePop.addEventListener("dragover", (e) => {
+  if (dragFrom < 0) return;
+  const k = dropSlot(e);
+  paintDrop(k);
+  if (k >= 0) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; }
+});
+outlinePop.addEventListener("dragleave", (e) => { if (!outlinePop.contains(e.relatedTarget)) paintDrop(-1); });
+outlinePop.addEventListener("drop", (e) => {
+  if (dragFrom < 0) return;
+  e.preventDefault();
+  const from = dragFrom, k = dropSlot(e);
+  endDrag();
+  if (k >= 0) moveSection(from, k);
+});
+outlinePop.addEventListener("dragend", endDrag);
+outlinePop.addEventListener("keydown", (e) => {
+  const b = olItem(e.target);
+  if (!b || e.isComposing) return;
+  const i = +b.dataset.i, items = [...outlinePop.querySelectorAll("[data-i]")];
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "z") {
+    if (undoMove()) { e.preventDefault(); e.stopPropagation(); }
+    return;
+  }
+  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+  e.preventDefault();
+  const dir = e.key === "ArrowUp" ? -1 : 1;
+  if (!e.altKey) { items[i + dir]?.focus(); return; }
+  if (e.ctrlKey || e.metaKey || !canReorder() || !olLevels[i]) return;
+  const to = MD.siblingTarget(olLevels, i, dir);
+  if (to < 0) { toast("No section here to swap with"); return; }
+  if (moveSection(i, to)) outlinePop.querySelector(".flash")?.focus();
+});
+
+/* ----- reader settings ----- */
+const READER_DEFAULT = { size: 17, lh: 1.8, width: 720, font: "" };
+const rd = () => ({ ...READER_DEFAULT, ...(prefs.reader || {}) });
+$("#rdFont").innerHTML = '<option value="">Same as editor</option>' + Object.entries(FONTS).map(([k, f]) => `<option value="${k}">${f.label}</option>`).join("");
+function applyReader() {
+  const r = rd();
+  pane.style.setProperty("--rd-size", r.size + "px");
+  pane.style.setProperty("--rd-lh", r.lh);
+  pane.style.setProperty("--rd-width", r.width + "px");
+  if (FONTS[r.font]) pane.style.setProperty("--rd-font", FONTS[r.font].stack);
+  else pane.style.removeProperty("--rd-font");
+  $("#rdSize").textContent = r.size;
+  readPop.querySelectorAll("[data-lh]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.lh === r.lh)));
+  readPop.querySelectorAll("[data-width]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.width === r.width)));
+  $("#rdFont").value = FONTS[r.font] ? r.font : "";
+}
+function setReader(patch) {
+  prefs.reader = { ...rd(), ...patch };
+  savePrefs(prefs);
+  applyReader();
+}
+$("#readBtn").onclick = (e) => {
+  e.stopPropagation();
+  outlinePop.hidden = true;
+  outlineBtn.classList.remove("on");
+  if (readPop.hidden) placePop(readPop, e.currentTarget);
+  else readPop.hidden = true;
+};
+readPop.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const b = e.target.closest("button");
+  if (!b) return;
+  const r = rd();
+  if (b.dataset.rd === "size-") setReader({ size: Math.max(13, r.size - 1) });
+  else if (b.dataset.rd === "size+") setReader({ size: Math.min(30, r.size + 1) });
+  else if (b.dataset.lh) setReader({ lh: +b.dataset.lh });
+  else if (b.dataset.width) setReader({ width: +b.dataset.width });
+});
+$("#rdFont").onchange = (e) => setReader({ font: e.target.value });
+document.addEventListener("click", (e) => {
+  if (!outlinePop.hidden && !outlinePop.contains(e.target)) toggleOutline(false);
+  if (!readPop.hidden && !readPop.contains(e.target)) readPop.hidden = true;
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { toggleOutline(false); readPop.hidden = true; }
+});
+
+/* ---------- find and replace ----------
+   The search itself lives in find.js (FIND), so it is tested without the browser.
+   - Rich: the editor's text is searched and matches are painted with the CSS highlight layer, so the note's HTML is
+     never touched by searching. Markdown / Split: the textarea is searched; matches are painted on a mirror layer
+     behind the text. Read: the reader is searched (find only; replace is off because the reader is a view).
+   - Replace this match: a normal edit, so the browser's own undo works. Replace all: one edit in the Markdown box
+     (one native undo step); in Rich it is a snapshot that the toast's Undo, Back and Ctrl+Z restore (same as a section move). */
+const findBar = $("#findbar"), fbFind = $("#fbFind"), fbRepl = $("#fbRepl"), fbCount = $("#fbCount"), fbRep = findBar.querySelector(".fb-rep");
+const FIND_LIMIT = 5000;
+const HL = typeof Highlight !== "undefined" && typeof CSS !== "undefined" && !!CSS.highlights;
+let fnd = { list: [], cur: -1, truncated: false, kind: "text", err: "" };
+let findAnchor = null, findDirty = false, findTimer = 0;
+const findMirror = Object.assign(document.createElement("div"), { id: "findMirror" });
+findMirror.setAttribute("aria-hidden", "true");
+findMirror.hidden = true;
+$("#mdwrap").prepend(findMirror);
+
+const findOpen = () => !findBar.hidden;
+const fopts = () => ({ case: !!prefs.find?.case, word: !!prefs.find?.word, regex: !!prefs.find?.regex });
+const canReplace = () => !!activeId && !notes[activeId]?.trashed && mode !== "read";
+const findKind = () => (inSrcMode() ? "text" : mode === "read" ? "preview" : "rich");
+const skipReader = (el) => el.matches(".rd-head,.pv-copy");
+function setFind(patch) { prefs.find = { ...(prefs.find || {}), ...patch }; savePrefs(prefs); }
+
+function selectionPos(segs) {   // where the caret starts, in the text being searched
+  if (fnd.kind === "text") return src.selectionStart;
+  const sel = getSelection(), root = fnd.kind === "rich" ? editor : preview;
+  if (!sel.rangeCount || !root.contains(sel.anchorNode)) return 0;
+  const r = sel.getRangeAt(0), p = FIND.offsetAt(segs, r.startContainer, r.startOffset);
+  return p < 0 ? 0 : p;
+}
+function runFind(opt = {}) {
+  clearTimeout(findTimer);
+  findDirty = false;
+  if (!findOpen()) return;
+  fnd = { list: [], cur: -1, truncated: false, kind: findKind(), err: "" };
+  const c = FIND.compile(fbFind.value, fopts());
+  if (c.error) fnd.err = c.error;
+  else if (c.re) {
+    let res, segs = null;
+    if (fnd.kind === "text") res = FIND.textMatches(src.value, c.re, FIND_LIMIT);
+    else {
+      res = FIND.domMatches(fnd.kind === "rich" ? editor : preview, c.re, { limit: FIND_LIMIT, skip: fnd.kind === "preview" ? skipReader : null });
+      segs = res.segs;
+    }
+    fnd.list = res.list;
+    fnd.truncated = res.truncated;
+    if (fnd.list.length) {
+      const from = opt.from ?? findAnchor ?? selectionPos(segs), i = fnd.list.findIndex((x) => x.start >= from);
+      fnd.cur = i < 0 ? 0 : i;
+      findAnchor = fnd.list[fnd.cur].start;
+    }
+  }
+  paintFind(opt.reveal);
+}
+function scheduleFind() {
+  findDirty = true;
+  clearTimeout(findTimer);
+  findTimer = setTimeout(() => runFind(), 80);
+}
+function clearHighlights() {
+  if (HL) { CSS.highlights.delete("flynn-find"); CSS.highlights.delete("flynn-find-cur"); }
+  findMirror.hidden = true;
+  findMirror.innerHTML = "";
+}
+function paintReplaceState() {
+  const can = canReplace(), rep = !!prefs.find?.rep && mode !== "read", tg = $("#fbToggle");
+  fbRep.hidden = !rep;
+  tg.setAttribute("aria-expanded", String(rep));
+  tg.disabled = mode === "read";
+  tg.title = mode === "read" ? "Switch to Rich or Markdown to replace" : rep ? "Hide replace" : "Show replace";
+  fbRepl.disabled = !can;
+  $("#fbOne").disabled = $("#fbAll").disabled = !can || !fnd.list.length;
+  for (const [id, k] of [["fbCase", "case"], ["fbWord", "word"], ["fbRegex", "regex"]]) $("#" + id).setAttribute("aria-pressed", String(!!prefs.find?.[k]));
+}
+function paintFind(reveal) {
+  const n = fnd.list.length, has = !!fbFind.value;
+  fbFind.parentElement.classList.toggle("bad", !!fnd.err);
+  fbCount.textContent = fnd.err ? "Invalid" : !has ? "" : n ? `${fnd.cur + 1} of ${n}${fnd.truncated ? "+" : ""}` : "No results";
+  fbCount.title = fnd.err;
+  fbCount.classList.toggle("err", !!fnd.err);
+  fbCount.classList.toggle("none", !fnd.err && has && !n);
+  $("#fbPrev").disabled = $("#fbNext").disabled = n === 0;
+  paintReplaceState();
+  clearHighlights();
+  const cur = fnd.list[fnd.cur];
+  if (!cur) return;
+  if (fnd.kind === "text") {
+    drawMirror();
+    if (reveal) revealText(cur);
+  } else {
+    if (HL) {
+      CSS.highlights.set("flynn-find", new Highlight(...fnd.list.map((x) => FIND.staticRange(x))));   // static: live Ranges make every edit slow
+      CSS.highlights.set("flynn-find-cur", new Highlight(FIND.staticRange(cur)));
+    }
+    if (reveal) revealDom(cur);
+  }
+}
+function drawMirror() {   // the textarea cannot paint matches, so the same text is drawn behind it with the matches marked
+  const cs = getComputedStyle(src);
+  for (const p of ["fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "tabSize", "paddingTop", "paddingBottom", "paddingLeft", "paddingRight"]) findMirror.style[p] = cs[p];
+  Object.assign(findMirror.style, { left: src.offsetLeft + src.clientLeft + "px", top: src.offsetTop + src.clientTop + "px", width: src.clientWidth + "px", height: src.clientHeight + "px" });
+  const t = src.value;
+  let html = "", last = 0;
+  fnd.list.forEach((x, i) => {
+    html += mdEsc(t.slice(last, x.start)) + `<mark${i === fnd.cur ? ' class="cur"' : ""}>` + mdEsc(t.slice(x.start, x.end)) + "</mark>";
+    last = x.end;
+  });
+  findMirror.innerHTML = html + mdEsc(t.slice(last)) + "\u200b";
+  findMirror.hidden = false;
+  findMirror.scrollTop = src.scrollTop;
+}
+function revealText(x) {
+  src.setSelectionRange(x.start, x.end);
+  const top = caretTop(x.start), h = src.clientHeight;
+  if (top < src.scrollTop + 8 || top > src.scrollTop + h - 60) src.scrollTop = Math.max(0, top - h / 3);
+  findMirror.scrollTop = src.scrollTop;
+}
+function revealDom(x) {
+  const box = fnd.kind === "rich" ? editor : preview, b = FIND.range(x).getBoundingClientRect(), r = box.getBoundingClientRect();
+  if (!b.height) return;
+  if (b.top < r.top + 12 || b.bottom > r.bottom - 12) box.scrollTop += b.top - r.top - r.height / 3;
+}
+src.addEventListener("scroll", () => { if (!findMirror.hidden) findMirror.scrollTop = src.scrollTop; }, { passive: true });
+new ResizeObserver(() => { if (!findMirror.hidden) drawMirror(); }).observe(src);
+
+function findStep(dir) {
+  if (findDirty) runFind();
+  const n = fnd.list.length;
+  if (!n) return;
+  fnd.cur = (fnd.cur + dir + n) % n;
+  findAnchor = fnd.list[fnd.cur].start;
+  paintFind(true);
+}
+function seedFind() {   // start from what is selected in the note, like most editors
+  let t = "";
+  if (inSrcMode()) t = src.value.slice(src.selectionStart, src.selectionEnd);
+  else {
+    const s = getSelection(), root = mode === "read" ? preview : editor;
+    if (s.rangeCount && root.contains(s.anchorNode)) t = s.toString();
+  }
+  if (t && !/[\r\n]/.test(t) && t.length <= 200) fbFind.value = fopts().regex ? FIND.esc(t) : t;
+}
+function openFind(withReplace) {
+  if (!activeId) return;
+  toggleOutline(false);
+  readPop.hidden = true;
+  seedFind();
+  findAnchor = null;
+  if (withReplace && mode !== "read") setFind({ rep: true });
+  findBar.hidden = false;
+  $("#findBtn").classList.add("on");
+  fbFind.focus();
+  fbFind.select();
+  runFind({ reveal: true });
+}
+function closeFind() {
+  if (!findOpen()) return;
+  const x = fnd.list[fnd.cur], kind = fnd.kind;
+  findBar.hidden = true;
+  $("#findBtn").classList.remove("on");
+  clearHighlights();
+  if (kind === "text") {
+    src.focus({ preventScroll: true });
+    if (x) src.setSelectionRange(x.start, x.end);   // the match stays selected, so you can edit it right away
+  } else if (kind === "rich") {
+    editor.focus({ preventScroll: true });
+    if (x) { const s = getSelection(); s.removeAllRanges(); s.addRange(FIND.range(x)); }
+  }
+}
+
+function replaceOne() {
+  if (!canReplace()) return;
+  if (findDirty) runFind();
+  const x = fnd.list[fnd.cur];
+  if (!x) return;
+  const r = FIND.expand(fbRepl.value, x.m, fopts().regex);
+  if (fnd.kind === "text") edit(x.start, x.end, r);
+  else {
+    editor.focus({ preventScroll: true });
+    const s = getSelection();
+    s.removeAllRanges();
+    s.addRange(FIND.range(x));
+    if (r === "") document.execCommand("delete");
+    else document.execCommand("insertText", false, r);
+  }
+  findAnchor = x.start + r.length;
+  runFind({ from: findAnchor, reveal: true });
+  fbRepl.focus();
+}
+function replaceEvery() {
+  if (!canReplace()) return;
+  const c = FIND.compile(fbFind.value, fopts());
+  if (!c.re) return;
+  const repl = fbRepl.value, regex = fopts().regex;
+  let n = 0;
+  if (findKind() === "text") {
+    const all = FIND.textMatches(src.value, c.re, Infinity).list;   // every match, not just the 5000 that are painted
+    if (!(n = all.length)) return;
+    const done = spliceSource(FIND.replaceAll(src.value, all, repl, regex));
+    if (!done) return;
+    lastMove = { id: activeId, kind: done.kind, before: done.before, after: src.value };
+  } else {
+    const all = FIND.domMatches(editor, c.re, { limit: Infinity }).list, before = editor.innerHTML;
+    if (!(n = all.length)) return;
+    FIND.applyDom(all, repl, regex, editor);
+    lastMove = { id: activeId, kind: "dom", before, after: editor.innerHTML };
+    touch();
+  }
+  findAnchor = 0;
+  runFind({ from: 0 });
+  fbRepl.focus();
+  toast(`Replaced ${n} ${n === 1 ? "match" : "matches"}`, { label: "Undo", fn: undoMove });
+}
+
+fbFind.addEventListener("input", () => runFind({ reveal: true }));
+findBar.addEventListener("keydown", (e) => {
+  if (e.isComposing) return;
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeFind(); return; }
+  if (e.altKey && !e.ctrlKey && !e.metaKey) {
+    const k = { KeyC: "case", KeyW: "word", KeyR: "regex" }[e.code];
+    if (k) { e.preventDefault(); setFind({ [k]: !prefs.find?.[k] }); runFind({ reveal: true }); return; }
+  }
+  if (e.key === "F3") { e.preventDefault(); findStep(e.shiftKey ? -1 : 1); return; }
+  if (e.key !== "Enter" || (e.target !== fbFind && e.target !== fbRepl)) return;
+  e.preventDefault();
+  if ((e.ctrlKey || e.metaKey) && e.altKey) replaceEvery();
+  else if (e.target === fbFind) findStep(e.shiftKey ? -1 : 1);
+  else replaceOne();
+});
+$("#findBtn").onclick = () => (findOpen() ? closeFind() : openFind());
+$("#fbClose").onclick = closeFind;
+$("#fbPrev").onclick = () => findStep(-1);
+$("#fbNext").onclick = () => findStep(1);
+$("#fbOne").onclick = replaceOne;
+$("#fbAll").onclick = replaceEvery;
+$("#fbToggle").onclick = () => { setFind({ rep: !prefs.find?.rep }); paintReplaceState(); if (prefs.find?.rep) fbRepl.focus(); };
+for (const [id, k] of [["fbCase", "case"], ["fbWord", "word"], ["fbRegex", "regex"]])
+  $("#" + id).onclick = () => { setFind({ [k]: !prefs.find?.[k] }); runFind({ reveal: true }); fbFind.focus(); };
+
+/* ---------- smart paste ----------
+   The cleaning lives in paste.js (PASTE), so it is tested without the browser. What happens on paste:
+   - A web address pasted over selected text makes that text a link (a Markdown link in the Markdown box).
+   - Clipboard HTML that carries real formatting (web page, Google Docs, Word, a spreadsheet, another Flynn note) is
+     cleaned and inserted as formatting in Rich, or as Markdown in the Markdown box. Text copied from a code editor or
+     a terminal has no such formatting and pastes as the plain text, with its exact spacing.
+   - Inside a code block, and with Ctrl+Shift+V, the text is always pasted plain. Settings > Smart paste turns it all off.
+   Rich uses insertHTML, and the Markdown box the same edit helper as the other bulk edits, so the browser's undo works. */
+let plainPasteAt = 0, pasteHinted = false;
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "v") plainPasteAt = Date.now();
+}, true);
+function pastePlan(dt, o) {   // what to do with this clipboard: { kind: "text" } | { kind: "link", url } | { kind: "html", r }
+  const forcedPlain = Date.now() - plainPasteAt < 1500;
+  plainPasteAt = 0;   // used up by this paste; the next Ctrl+V is smart again
+  if (prefs.smartPaste === false || forcedPlain || o.code) return { kind: "text" };
+  const url = o.selected ? PASTE.asUrl(dt.getData("text/plain")) : null;
+  if (url) return { kind: "link", url };
+  const html = dt.getData("text/html");
+  if (html) {
+    const r = PASTE.clean(html);
+    if (r.rich && r.fragment) return { kind: "html", r };
+  }
+  return { kind: "text" };
+}
+function pasteHint() {
+  if (pasteHinted) return;
+  pasteHinted = true;
+  toast("Pasted with its formatting. Ctrl+Shift+V pastes plain text.");
+}
+const inFence = (text, pos) => ((text.slice(0, pos).match(/^ {0,3}(?:```|~~~)/gm) || []).length % 2) === 1;
+
+function pasteSource(e) {
+  const a = src.selectionStart, b = src.selectionEnd, v = src.value, picked = v.slice(a, b);
+  const plan = pastePlan(e.clipboardData, { selected: a !== b && !/\n/.test(picked), code: inFence(v, a) });
+  if (plan.kind === "text") return;   // the browser's own paste: plain text, native undo, fast on big text
+  let text, caret;
+  if (plan.kind === "link") text = PASTE.mdLink(picked, plan.url);
+  else {
+    const md = MD.fromHtml(plan.r.html).replace(/^\n+|\n+$/g, "");
+    if (!md) return;
+    const before = v.slice(0, a), after = v.slice(b), multi = md.includes("\n") || !plan.r.inline;
+    // a block (heading, list, table, several paragraphs) gets a blank line around it, a phrase goes in as it is
+    const lead = multi && before.trim() ? (before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n") : "";
+    const trail = multi && after.trim() ? (after.startsWith("\n\n") ? "" : after.startsWith("\n") ? "\n" : "\n\n") : "";
+    text = lead + md + trail;
+    caret = a + lead.length + md.length;
+  }
+  e.preventDefault();
+  const done = spliceSource(v.slice(0, a) + text + v.slice(b));
+  if (!done) return;
+  const pos = caret ?? a + text.length;
+  src.setSelectionRange(pos, pos);
+  if (done.kind === "textsnap") {   // a very large paste skipped the browser's undo: keep a snapshot for it (its toast carries the Undo button)
+    lastMove = { id: activeId, kind: "textsnap", before: done.before, after: src.value };
+    toast(plan.kind === "html" ? "Pasted with its formatting" : "Pasted", { label: "Undo", fn: undoMove });
+  } else if (plan.kind === "html") pasteHint();
+}
+src.addEventListener("paste", pasteSource);
+
 (async function init() {
   prefs = await getPrefs();
   keymap = buildKeymap(prefs);
@@ -2054,6 +2976,7 @@ nbHeader.addEventListener("click", (e) => {
   }
   activeId = id;
   loadActive();
+  setMode(prefs.viewMode, { noSave: true });
   renderList(true);
   setupContextMenus();
   chrome.storage.local.set({ activeSide: id });

@@ -68,7 +68,7 @@
 
 /* ---------- checklist tick: the stock tick is a white SVG, invisible on the light ink fill in dark mode.
    Under Stitch draw it with Font Awesome so it can use --on-accent. ---------- */
-[data-skin="stitch"] #editor ul.check li.done::before {
+[data-skin="stitch"] :is(#editor, #preview) ul.check li.done::before {
   background-image: none;
   content: "\f00c"; font: 900 9px/13px "Font Awesome 7 Free"; text-align: center; color: var(--on-accent);
 }

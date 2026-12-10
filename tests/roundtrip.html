@@ -1,0 +1,219 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Flynn Notes – Markdown round trip</title>
+<style>body{font:14px/1.5 system-ui;margin:24px;max-width:900px}.ok{color:#2f9e44}.bad{color:#c92a2a;font-weight:700}pre{background:#f4f4f6;padding:8px;border-radius:6px;white-space:pre-wrap}</style>
+<h1>Markdown round trip</h1><p id="sum"></p><div id="out"></div>
+<script src="../js/markdown.js"></script>
+<script src="../js/find.js"></script>
+<script src="../js/paste.js"></script>
+<script src="cases.js"></script>
+<script>
+const rows = []; let fail = 0;
+const add = (name, ok, detail) => { if (!ok) fail++; rows.push(`<div><span class="${ok ? 'ok' : 'bad'}">${ok ? 'PASS' : 'FAIL'}</span> ${name}${ok ? '' : '<pre>' + detail.replace(/&/g,'&amp;').replace(/</g,'&lt;') + '</pre>'}</div>`); };
+const show = s => JSON.stringify(s);
+for (const [name, md] of Object.entries(STABLE)) {
+  const html = MD.toHtml(md), back = MD.fromHtml(html);
+  add('stable: ' + name, back === md, 'in : ' + show(md) + '\nhtml: ' + html + '\nout: ' + show(back));
+}
+for (const [name, [html, want]] of Object.entries(HTML)) {
+  const md = MD.fromHtml(html), again = MD.fromHtml(MD.toHtml(md));
+  add('html: ' + name, md === want && again === md, 'html: ' + html + '\nwant: ' + show(want) + '\ngot : ' + show(md) + '\nagain: ' + show(again));
+}
+for (const [name, [md, bad]] of Object.entries(SAFETY)) {
+  const html = MD.toHtml(md);
+  add('safety: ' + name, !html.toLowerCase().includes(bad.toLowerCase()), 'md: ' + show(md) + '\nhtml: ' + html);
+}
+// extras that are not simple pairs
+const fm = MD.parseFrontMatter('---\ntitle: "Hi"\ncreated: 2026-01-02T03:04:05.000Z\ntags:\n  - a\n  - "#b"\naliases: [x, y]\npinned: true\n---\nBody');
+add('front matter', fm.meta.title === 'Hi' && fm.meta.tags.join() === 'a,b' && fm.meta.pinned === true && fm.meta.extra === 'aliases: [x, y]' && fm.body === 'Body', show(fm));
+const fm2 = MD.parseFrontMatter('---\ntags: one, two\n---\nx');
+add('front matter inline tags', fm2.meta.tags.join() === 'one,two', show(fm2));
+add('front matter absent', MD.parseFrontMatter('# hi').meta === null, '');
+const built = MD.buildFrontMatter({ title: 'T', created: 0, modified: 0, tags: ['a', 'b c'], pinned: true, fmExtra: 'aliases: [x]' });
+add('front matter build', built.includes('tags: [a, b c]') && built.includes('aliases: [x]') && MD.parseFrontMatter(built + 'x').meta.tags.join() === 'a,b c', built);
+const ol = MD.outline('# A\n\n```\n# not\n```\n\nSetext\n======\n\n> ## Quoted\n\n- text\n---\n### C **b**');
+add('outline', ol.map(h => h.level + ':' + h.text).join('|') === '1:A|1:Setext|2:Quoted|3:C b', show(ol));
+add('empty input', MD.toHtml('') === '' && MD.fromHtml('') === '', '');
+const big = ('word *a* **b** [l](http://x.y) `c`\n').repeat(4000), t0 = performance.now();
+MD.fromHtml(MD.toHtml(big));
+add('speed: 4000-line note under 1.5s', performance.now() - t0 < 1500, String(performance.now() - t0));
+// ---- moving sections (outline drag and drop) ----
+for (const [name, [md, from, to, want]] of Object.entries(MOVES)) {
+  const r = MD.moveSection(md, from, to);
+  add('move: ' + name, !!r && r.text === want, 'in  : ' + show(md) + ' (' + from + ' -> ' + to + ')\nwant: ' + show(want) + '\ngot : ' + show(r && r.text));
+}
+for (const [name, [md, from, to]] of Object.entries(NOMOVES)) {
+  const r = MD.moveSection(md, from, to);
+  add('move refused: ' + name, r === null, 'got: ' + show(r));
+}
+{
+  const r = MD.moveSection('# A\n\na\n\n# B\n\nb\n\n# C\n\nc', 2, 0);
+  add('move: reports where the heading ended up', r.index === 0 && MD.outline(r.text)[r.index].text === 'C', show(r));
+}
+{
+  const lv = [1, 2, 2, 1, 3, 0, 1];   // A, a1, a2, B, b1(sub), quoted, C
+  const t = (i, d) => MD.siblingTarget(lv, i, d);
+  add('sibling target: down past the next section and its children', t(0, 1) === 6, 'got ' + t(0, 1));
+  add('sibling target: up to the previous sibling', t(3, -1) === 0 && t(2, -1) === 1, t(3, -1) + ',' + t(2, -1));
+  add('sibling target: first child cannot go up, last child cannot go down', t(1, -1) === -1 && t(2, 1) === -1, t(1, -1) + ',' + t(2, 1));
+  add('sibling target: the last section cannot go down; unmovable headings never move', t(6, 1) === -1 && t(5, 1) === -1 && t(5, -1) === -1, '');
+}
+// Invariant sweep: every legal move of a messy note keeps every line, every heading, and puts the section where the plan says.
+{
+  const doc = 'Preface\n\n# One\n\nbody one\n\n## One A\n\n```js\n# not a heading\n```\n\n## One B\n\n- item\n\n# Two\n\n> ## Quoted in two\n\nSetext Three\n============\n\ntext[^n]\n\n### Deep\n\nlast\n\n[^n]: A note';
+  const hs = MD.outline(doc), n = hs.length, lv = hs.map(h => (h.quoted ? 0 : h.level));
+  const norm = t => t.split('\n').filter(l => l.trim()).sort().join('\n');
+  let tried = 0, bad = '';
+  for (let from = 0; from < n && !bad; from++) for (let to = 0; to <= n && !bad; to++) {
+    const legal = MD.canMove(lv, from, to), r = MD.moveSection(doc, from, to);
+    if (!legal) { if (r) bad = 'illegal move was done: ' + from + '->' + to; continue; }
+    tried++;
+    if (!r) { bad = 'legal move refused: ' + from + '->' + to; break; }
+    if (norm(r.text) !== norm(doc)) { bad = 'lines lost or added: ' + from + '->' + to + '\n' + r.text; break; }
+    if (!r.text.trimEnd().endsWith('[^n]: A note')) { bad = 'footnote left the end: ' + from + '->' + to + '\n' + r.text; break; }
+    const after = MD.outline(r.text), movedText = hs[from].text;
+    if (after.length !== n || after[r.index].text !== movedText) { bad = 'heading lost or misplaced: ' + from + '->' + to; break; }
+    const again = MD.moveSection(r.text, 0, 0); if (again !== null) bad = 'refusal broke after a move';
+  }
+  add('move: sweep of every legal move (' + tried + ' moves) keeps all lines, headings and the footnote tail', !bad && tried > 20, bad || 'tried ' + tried);
+}
+// the editor path (blocks directly inside the editor)
+{
+  const box = document.createElement('div');
+  box.innerHTML = '<p>Preface</p><h1>A</h1><p>a</p><h2>A1</h2><p>a1</p><h1>B</h1><blockquote><h2>Q</h2></blockquote><p>b</p><h1>C</h1><p>c<sup class="fnref" data-fn="1">1</sup></p><p class="fndef" data-fn="1">Note</p>';
+  const heads = () => [...box.querySelectorAll('h1,h2,h3,h4,h5,h6')];
+  const order = () => [...box.children].map(e => e.tagName.toLowerCase() + ':' + e.textContent.slice(0, 2)).join(' ');
+  let r = MD.moveSectionDom(box, heads(), 0, 5);   // headings: A0 A1 B2 Q3(in a quote) C4, so 5 = the end
+  add('dom: section with sub-heading moves, footnote stays last', !!r && order() === 'p:Pr h1:B blockquote:Q p:b h1:C p:c1 h1:A p:a h2:A1 p:a1 p:No', order());
+  r = MD.moveSectionDom(box, heads(), 3, 0);       // now B0 Q1 C2 A3 A1(4): A goes back above B
+  add('dom: move up to the top keeps the preface in place', !!r && order().startsWith('p:Pr h1:A p:a h2:A1 p:a1 h1:B') && order().endsWith('p:No'), order());
+  const box2 = document.createElement('div');
+  box2.innerHTML = '<h1>A</h1><p>a</p><blockquote><h2>Q</h2></blockquote><h1>B</h1><p>b</p>';
+  add('dom: heading inside a quote cannot move or be a target', MD.moveSectionDom(box2, [...box2.querySelectorAll('h1,h2')], 1, 0) === null && MD.moveSectionDom(box2, [...box2.querySelectorAll('h1,h2')], 0, 1) === null, '');
+  const before2 = box2.innerHTML;
+  add('dom: refused move leaves the editor untouched', before2 === box2.innerHTML && MD.moveSectionDom(box2, [...box2.querySelectorAll('h1,h2')], 0, 0) === null && before2 === box2.innerHTML, '');
+  // The Markdown of a DOM move equals the Markdown move on the same note
+  const box3 = document.createElement('div');
+  box3.innerHTML = MD.toHtml('# A\n\na\n\n## A1\n\nx\n\n# B\n\nb\n\n# C\n\nc[^1]\n\n[^1]: n');
+  const md0 = MD.fromHtml(box3.innerHTML), textMove = MD.moveSection(md0, 0, 3);
+  MD.moveSectionDom(box3, [...box3.querySelectorAll('h1,h2,h3')], 0, 3);
+  add('dom and text moves agree on the result', textMove && MD.fromHtml(box3.innerHTML) === textMove.text, show(MD.fromHtml(box3.innerHTML)) + '\n' + show(textMove && textMove.text));
+}
+// ---- find and replace ----
+for (const [name, [text, q, o, want]] of Object.entries(FINDS)) {
+  const c = FIND.compile(q, o), got = c.re ? FIND.textMatches(text, c.re).list.map(x => x.m[0]) : null;
+  add('find: ' + name, !!got && show(got) === show(want), 'text: ' + show(text) + '\nquery: ' + show(q) + ' ' + show(o) + '\nwant: ' + show(want) + '\ngot : ' + show(got || c));
+}
+for (const [name, [q, o]] of Object.entries(FIND_ERRORS)) {
+  const c = FIND.compile(q, o);
+  add('find error: ' + name, !c.re && typeof c.error === 'string' && c.error.length > 0, show(c));
+}
+add('find: an empty query is not an error', FIND.compile('').empty === true && !!FIND.compile('(').re, '');
+for (const [name, [text, q, o, repl, want]] of Object.entries(REPLACES)) {
+  const c = FIND.compile(q, o), got = FIND.replaceAll(text, FIND.textMatches(text, c.re).list, repl, !!o.regex);
+  add('replace: ' + name, got === want, 'want: ' + show(want) + '\ngot : ' + show(got));
+}
+{ // $-expansion must agree with String.prototype.replace for every pattern and replacement
+  const pats = ['(a)(b)?', '(\\d+)', '(?<w>\\w+)@', '(x)(y)(z)', 'q'], texts = ['ab a abab', 'x1 22 333', 'me@a.b you@c.d', 'xyz xy x', 'quick q'];
+  const repls = ['$1', '$&', '$0', '$01', '$10', '$11', '$$', '$`', "$'", '$<w>', '$<nope>', '[$2]', '$3$2$1', 'plain', '$'];
+  let n = 0, bad = '';
+  for (const pat of pats) for (const t of texts) for (const r of repls) {
+    const c = FIND.compile(pat, { regex: true, case: true });
+    const mine = FIND.replaceAll(t, FIND.textMatches(t, c.re).list, r, true), native = t.replace(new RegExp(c.re.source, c.re.flags), r);
+    n++; if (mine !== native && !bad) bad = show(pat) + ' on ' + show(t) + ' with ' + show(r) + '\nmine  : ' + show(mine) + '\nnative: ' + show(native);
+  }
+  add('replace: $-expansion matches String.replace (' + n + ' combinations)', !bad, bad);
+}
+{ // the editor (DOM) path
+  const mk = html => { const d = document.createElement('div'); d.innerHTML = html; return d; };
+  const find = (root, q, o, opt) => FIND.domMatches(root, FIND.compile(q, o).re, opt);
+  let box = mk('<p>hello <b>wor</b>ld</p><p>world</p><p>a<br>b</p>');
+  let r = find(box, 'world', {});
+  add('dom: a match can cross inline formatting', r.list.length === 2 && r.list.every(x => FIND.range(x).toString() === 'world'), r.list.map(x => FIND.range(x).toString()).join('|'));
+  add('dom: a match never crosses a paragraph or a line break', find(box, 'd\nw', {}).list.length === 0 && find(box, 'ab', {}).list.length === 0 && find(box, 'a\nb', {}).list.length === 0, '');
+  FIND.applyDom(r.list, 'X', false, box);
+  add('dom: replacing across formatting keeps the first node\'s style and leaves no empty tags', box.innerHTML === '<p>hello <b>X</b></p><p>X</p><p>a<br>b</p>', box.innerHTML);
+  box = mk('<p>one <i>two</i> <b>three</b> four</p>');
+  r = find(box, 'two three', {}); FIND.applyDom(r.list, 'Z', false, box);
+  add('dom: a match over three nodes', box.innerHTML === '<p>one <i>Z</i> four</p>', box.innerHTML);
+  box = mk('<p>a a a</p>'); r = find(box, 'a', { word: true }); FIND.applyDom(r.list, '$&$&', true, box);
+  add('dom: several matches in one text node (replaced from the end)', box.textContent === 'aa aa aa', box.textContent);
+  box = mk('<div class="rd-head">needle</div><p>needle</p>');
+  add('dom: skip leaves out parts of the page', find(box, 'needle', {}, { skip: el => el.matches('.rd-head') }).list.length === 1 && find(box, 'needle', {}).list.length === 2, '');
+  box = mk('<p>hello&nbsp;<b>big</b> world&nbsp;&nbsp;x</p>'); r = find(box, 'hello big world', {});
+  add('dom: a non-breaking space matches a space', r.list.length === 1 && FIND.range(r.list[0]).toString() === 'hello\u00a0big world', r.list.length + ' ' + (r.list[0] && FIND.range(r.list[0]).toString()));
+  FIND.applyDom(r.list, 'Z', false, box);
+  add('dom: replacing across a non-breaking space', box.textContent === 'Z\u00a0\u00a0x', JSON.stringify(box.textContent));
+  box = mk('<p>ab<b>cd</b></p>'); r = find(box, 'zzz', {});
+  add('dom: offsetAt', FIND.offsetAt(r.segs, box.querySelector('b').firstChild, 1) === 3 && FIND.offsetAt(r.segs, box.firstChild, 1) === 2, '');
+  // whatever the markup, the text after a DOM replace equals the string replace of the same text
+  const html = '<p>The <b>ca</b>t sat on the <i>cat</i>nip. CAT! <u>c</u><b>a</b><i>t</i></p><h2>Cat</h2><ul><li>a cat</li></ul>';
+  for (const [q, o, rep] of [['cat', {}, 'dog'], ['cat', { word: true }, 'DOG'], ['c(a)t', { regex: true }, '<$1>'], ['t', { case: true }, '']]) {
+    box = mk(html);
+    const before = [...box.querySelectorAll('p,h2,li')].map(e => e.textContent), c = FIND.compile(q, o);
+    const want = before.map(t => FIND.replaceAll(t, FIND.textMatches(t, c.re).list, rep, !!o.regex));
+    FIND.applyDom(FIND.domMatches(box, c.re).list, rep, !!o.regex, box);
+    const got = [...box.querySelectorAll('p,h2,li')].map(e => e.textContent);
+    add('dom: replace agrees with string replace (' + q + ', ' + JSON.stringify(o) + ')', show(got) === show(want), 'want: ' + show(want) + '\ngot : ' + show(got));
+  }
+}
+// ---- smart paste ----
+for (const [name, [html, want]] of Object.entries(PASTES)) {
+  const r = PASTE.clean(html), md = r.rich ? MD.fromHtml(r.html) : null;
+  const ok = r.rich === want.rich && r.inline === want.inline && (want.html === undefined || r.html === want.html) && (want.md === undefined || md === want.md);
+  add('paste: ' + name, ok, 'in  : ' + show(html) + '\nwant: ' + show(want) + '\ngot : ' + show({ rich: r.rich, inline: r.inline, html: r.html, md }));
+}
+for (const [text, want] of PASTE_URLS) add('paste url: ' + show(text), PASTE.asUrl(text) === want, 'want ' + show(want) + ' got ' + show(PASTE.asUrl(text)));
+{
+  const a = PASTE.mdLink('a[b]', 'https://x.com/a_(b) c'), h = MD.toHtml(a), el = document.createElement('div');
+  el.innerHTML = h;
+  const link = el.querySelector('a');
+  add('paste link: brackets, parentheses and spaces cannot break the Markdown link', a === '[a\\[b\\]](https://x.com/a_%28b%29%20c)' && !!link && link.textContent === 'a[b]' && link.getAttribute('href') === 'https://x.com/a_%28b%29%20c', show(a) + ' -> ' + h);
+  add('paste link: a plain label stays plain', PASTE.mdLink('docs', 'https://x.com') === '[docs](https://x.com)', '');
+}
+{ // whatever comes in, only the tags and attributes the editor itself makes come out
+  const ALLOWED = { P: [], H1: [], H2: [], H3: [], H4: [], H5: [], H6: [], B: [], I: [], U: [], S: [], MARK: [], KBD: [], CODE: [], SUB: [], SUP: [], BR: [], HR: [], BLOCKQUOTE: [],
+    A: ['href'], IMG: ['src', 'alt'], PRE: ['data-lang'], UL: ['class'], OL: ['start'], LI: ['class'], TABLE: [], THEAD: [], TBODY: [], TR: [], TH: ['align'], TD: ['align'] };
+  const bad = (html, label) => {
+    const r = PASTE.clean(html), box = document.createElement('div');
+    box.innerHTML = r.html;
+    for (const e of box.querySelectorAll('*')) {
+      const ok = ALLOWED[e.tagName];
+      if (!ok) return label + ': tag <' + e.tagName + '> in ' + r.html;
+      for (const a of e.attributes) if (!ok.includes(a.name)) return label + ': attribute ' + e.tagName + '@' + a.name + ' in ' + r.html;
+    }
+    for (const a of box.querySelectorAll('a')) if (!/^(https?:|mailto:|tel:)/i.test(a.getAttribute('href'))) return label + ': unsafe link ' + a.getAttribute('href');
+    for (const i of box.querySelectorAll('img')) if (!/^(https?:\/\/|data:image\/(png|jpe?g|gif|webp);base64,)/i.test(i.getAttribute('src'))) return label + ': unsafe image ' + i.getAttribute('src').slice(0, 40);
+    for (const e of box.querySelectorAll('pre[data-lang]')) if (!/^[\w+#.-]{1,20}$/.test(e.dataset.lang)) return label + ': odd language ' + e.dataset.lang;
+    if (/<script|javascript:|onerror|onclick|onload|<iframe|<style/i.test(r.html)) return label + ': dangerous text in ' + r.html;
+    return '';
+  };
+  const problems = HOSTILE.map((h, i) => bad(h, 'hostile #' + i)).concat(Object.entries(PASTES).map(([k, [h]]) => bad(h, k))).filter(Boolean);
+  add('paste safety: ' + (HOSTILE.length + Object.keys(PASTES).length) + ' inputs produce only editor tags, attributes and safe addresses', problems.length === 0, problems.join('\n'));
+}
+{ // cleaning twice changes nothing, and the Markdown it gives is something the engine reads back the same way
+  const unstable = [], mdBad = [];
+  for (const [k, [h]] of Object.entries(PASTES)) {
+    const r = PASTE.clean(h);
+    if (!r.rich) continue;
+    if (PASTE.clean(r.html).html !== r.html) unstable.push(k);
+    const md = MD.fromHtml(r.html);
+    if (MD.fromHtml(MD.toHtml(md)) !== md) mdBad.push(k);
+  }
+  add('paste: cleaning is idempotent', unstable.length === 0, unstable.join(', '));
+  add('paste: the Markdown of every rich sample round-trips through the engine', mdBad.length === 0, mdBad.join(', '));
+}
+{
+  const r = PASTE.clean('<p>one <b>two</b></p>'), r2 = PASTE.clean('<h1>t</h1><p>x</p>');
+  add('paste: inline result gives its content as the fragment, a block result gives the whole', r.inline && r.fragment === 'one <b>two</b>' && !r2.inline && r2.fragment === r2.html, show(r) + ' ' + show(r2));
+  add('paste: empty and non-HTML input is not rich', !PASTE.clean('').rich && !PASTE.clean('   ').rich && !PASTE.clean(null).rich && !PASTE.clean('just text, no tags').rich, '');
+  const para = '<p>Paragraph with <b>bold</b>, <a href="https://example.com/x">a link</a> and text that goes on for a while to make this realistic.</p>';
+  const big = '<h1>Title</h1>' + para.repeat(4000), t0 = performance.now(), rb = PASTE.clean(big), ms = performance.now() - t0;
+  add('paste: a 1 MB page is cleaned in under 2 s (' + Math.round(ms) + ' ms)', rb.rich && ms < 2000, Math.round(big.length / 1024) + ' KB, ' + Math.round(ms) + ' ms');
+  add('paste: a page over 2 MB is left alone (pasted as plain text)', !PASTE.clean('<p><b>x</b></p>' + ' '.repeat(2100000)).rich, '');
+}
+document.getElementById('sum').textContent = fail ? fail + ' failing' : 'All ' + rows.length + ' passed';
+document.getElementById('sum').className = fail ? 'bad' : 'ok';
+document.getElementById('out').innerHTML = rows.join('');
+document.title = fail ? 'FAIL' : 'PASS';
+</script>

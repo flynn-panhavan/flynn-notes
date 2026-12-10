@@ -35,6 +35,7 @@ const DEFAULT_PREFS = {
   fontStyle: 'regular',      // regular | italic | bold
   spellcheck: true,
   autoFormat: true,          // "- " → bullet, "1. " → numbers, "[] " → checklist, "# " → heading
+  smartPaste: true,          // paste web / Docs formatting as clean formatting (Markdown in the Markdown box); a URL pasted over selected text makes a link. Ctrl+Shift+V always pastes plain text
   shortcuts: {},             // overrides: { actionId: ['Ctrl+B', ...] }
   colors: {},                // editor colors: { text, bullet, check, quote, link, star, codeBg, codeInk, selection }
   motion: 'full',            // full | subtle | off
@@ -42,6 +43,8 @@ const DEFAULT_PREFS = {
   autoSaveMin: 2,            // minutes, for interval saving
   toolbarHidden: false,
   toolbarPinned: true,
+  viewMode: 'rich',          // rich | source | split | read  (the last view you used)
+  reader: {},                // Read mode: { size, lh, width, font } (see READER_DEFAULT in app.js)
 };
 async function getPrefs() {
   const { prefs } = await chrome.storage.local.get('prefs');
@@ -99,6 +102,7 @@ const ACTIONS = [
   { id: 'clear', label: 'Clear formatting', group: 'Text', keys: ['Ctrl+\\'] },
   { id: 'h1', label: 'Heading 1', group: 'Blocks', keys: ['Ctrl+Alt+1'] },
   { id: 'h2', label: 'Heading 2', group: 'Blocks', keys: ['Ctrl+Alt+2'] },
+  { id: 'h3', label: 'Heading 3', group: 'Blocks', keys: ['Ctrl+Alt+3'] },
   { id: 'p', label: 'Paragraph', group: 'Blocks', keys: ['Ctrl+Alt+0'] },
   { id: 'quote', label: 'Quote', group: 'Blocks', keys: ['Ctrl+Shift+Q'] },
   { id: 'code', label: 'Code block', group: 'Blocks', keys: ['Ctrl+Alt+C'] },
@@ -110,6 +114,8 @@ const ACTIONS = [
   { id: 'undo', label: 'Undo', group: 'Edit', keys: ['Ctrl+Z'] },
   { id: 'redo', label: 'Redo', group: 'Edit', keys: ['Ctrl+Shift+Z', 'Ctrl+Y'] },
   { id: 'spell', label: 'Toggle spell check', group: 'Edit', keys: [] },
+  { id: 'find', label: 'Find in note', group: 'Edit', keys: ['Ctrl+F'], global: true },
+  { id: 'replace', label: 'Find and replace', group: 'Edit', keys: ['Ctrl+H'], global: true },
   { id: 'newNote', label: 'New note', group: 'Notes', keys: ['Alt+N', 'Ctrl+Shift+N'], global: true },
   { id: 'search', label: 'Search notes', group: 'Notes', keys: ['Ctrl+Alt+F'], global: true },
   { id: 'list', label: 'Show / hide notes list', group: 'Notes', keys: ['Ctrl+Alt+L'], global: true },
@@ -119,6 +125,8 @@ const ACTIONS = [
   { id: 'save', label: 'Save now', group: 'Notes', keys: ['Ctrl+S'], global: true },
   { id: 'sizeUp', label: 'Increase font size', group: 'Text', keys: ['Ctrl+Shift+.'] },
   { id: 'sizeDown', label: 'Decrease font size', group: 'Text', keys: ['Ctrl+Shift+,'] },
+  { id: 'cycleView', label: 'Switch view (Rich / Markdown / Split / Read)', group: 'View', keys: ['Ctrl+Alt+M'], global: true },
+  { id: 'outline', label: 'Show outline', group: 'View', keys: ['Ctrl+Alt+O'], global: true },
   { id: 'toggleTools', label: 'Hide / show toolbar', group: 'Notes', keys: ['Alt+T'], global: true },
   { id: 'pinTools', label: 'Pin / unpin toolbar', group: 'Notes', keys: ['Alt+P'], global: true },
 ];
@@ -177,58 +185,8 @@ async function loadNotebooks() {
 }
 
 /* ---------- import .md / .markdown / .txt ---------- */
-function mdInline(src) {
-  const held = [], hold = h => `\u0000${held.push(h) - 1}\u0000`;
-  let s = src.replace(/`([^`]+)`/g, (_, c) => hold(`<code>${mdEsc(c)}</code>`));
-  s = s.replace(/\[([^\]]*)\]\(([^)]*)\)/g, (m, t, u) => {
-    u = u.trim();
-    if (/^\s*(javascript|data|vbscript):/i.test(u)) return t;
-    return hold(`<a href="${mdEsc(u)}">${mdFmt(t)}</a>`);
-  });
-  s = mdFmt(s);
-  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => held[i]);
-}
-// underscores are left alone on purpose, so snake_case words and URLs with _ are not mangled
-const mdFmt = t => mdEsc(t)
-  .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
-  .replace(/~~(.+?)~~/g, '<s>$1</s>')
-  .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<i>$2</i>')
-  .replace(/&lt;u&gt;(.+?)&lt;\/u&gt;/g, '<u>$1</u>');
-
-function mdToHtml(src) {
-  const lines = src.replace(/\r\n?/g, '\n').split('\n'), out = [];
-  const LIST = /^\s*([-*+]|\d+[.)])\s+(.*)$/, HR = /^\s*([-*_])(\s*\1){2,}\s*$/;
-  const startsBlock = l => /^(#{1,6}\s|```|>)/.test(l) || HR.test(l) || LIST.test(l);
-  let i = 0;
-  while (i < lines.length) {
-    const l = lines[i]; let m;
-    if (!l.trim()) { i++; continue; }
-    if (/^```/.test(l)) {
-      const lang = cleanLang(l.slice(3).trim().split(/\s+/)[0]), buf = []; i++;
-      while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
-      i++; out.push(`<pre${lang ? ` data-lang="${lang}"` : ''}>${mdEsc(buf.join('\n'))}</pre>`); continue;
-    }
-    if ((m = /^(#{1,6})\s+(.*)$/.exec(l))) { const h = m[1].length === 1 ? 1 : 2; out.push(`<h${h}>${mdInline(m[2])}</h${h}>`); i++; continue; }
-    if (HR.test(l)) { out.push('<hr>'); i++; continue; }
-    if (/^>/.test(l)) {
-      const buf = [];
-      while (i < lines.length && /^>/.test(lines[i])) buf.push(lines[i++].replace(/^>\s?/, ''));
-      out.push(`<blockquote>${buf.map(mdInline).join('<br>')}</blockquote>`); continue;
-    }
-    if ((m = LIST.exec(l))) {
-      const ordered = /\d/.test(m[1]), start = ordered ? parseInt(m[1], 10) : 1, items = [];
-      while (i < lines.length && (m = LIST.exec(lines[i])) && /\d/.test(m[1]) === ordered) { items.push(m[2]); i++; }
-      const task = items.every(t => /^\[[ xX]\]\s/.test(t));
-      if (task && !ordered) out.push('<ul class="check">' + items.map(t => `<li${/^\[[xX]\]/.test(t) ? ' class="done"' : ''}>${mdInline(t.slice(4))}</li>`).join('') + '</ul>');
-      else out.push((ordered ? `<ol${start > 1 ? ` start="${start}"` : ''}>` : '<ul>') + items.map(t => `<li>${mdInline(t)}</li>`).join('') + (ordered ? '</ol>' : '</ul>'));
-      continue;
-    }
-    const buf = [];
-    while (i < lines.length && lines[i].trim() && (buf.length === 0 || !startsBlock(lines[i]))) buf.push(lines[i++]);
-    out.push(`<p>${buf.map(mdInline).join('<br>')}</p>`);
-  }
-  return out.join('');
-}
+// The Markdown engine lives in markdown.js (MD). Load that file before this one on every page.
+const mdToHtml = src => MD.toHtml(src);
 const textToHtml = src => src.replace(/\r\n?/g, '\n').split(/\n{2,}/).filter(p => p.trim()).map(p => `<p>${mdEsc(p).replace(/\n/g, '<br>')}</p>`).join('');
 
 async function importTextFiles(files) {
@@ -238,18 +196,14 @@ async function importTextFiles(files) {
     if (!['md', 'markdown', 'txt'].includes(ext)) { skipped.push(f.name); continue; }
     if (f.size > 5 * 1024 * 1024) { skipped.push(f.name); continue; }
     try {
-      let text = await f.text(), title = '', created, modified, pinned = false;
+      let text = await f.text(), title = '', created, modified, pinned = false, tags = [], fmExtra = '';
       text = text.replace(/^\uFEFF/, '');
-      const fm = ext !== 'txt' && /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(\r?\n|$)/.exec(text);
-      if (fm) {
-        text = text.slice(fm[0].length);
-        for (const line of fm[1].split(/\r?\n/)) {
-          const kv = /^(\w+):\s*(.*)$/.exec(line); if (!kv) continue;
-          const [, k, v] = kv;
-          if (k === 'title') { try { title = JSON.parse(v); } catch { title = v.replace(/^["']|["']$/g, ''); } }
-          else if (k === 'created' && !isNaN(Date.parse(v))) created = Date.parse(v);
-          else if (k === 'modified' && !isNaN(Date.parse(v))) modified = Date.parse(v);
-          else if (k === 'pinned') pinned = v.trim() === 'true';
+      if (ext !== 'txt') {
+        const fm = MD.parseFrontMatter(text);
+        if (fm.meta) {
+          text = fm.body;
+          ({ title = '', created, modified, tags, extra: fmExtra } = { ...fm.meta, title: fm.meta.title || '' });
+          pinned = !!fm.meta.pinned;
         }
       }
       const base = f.name.replace(/\.[^.]+$/, '').replace(/\s*\[[0-9a-z]{4}\]$/i, '');
@@ -261,6 +215,8 @@ async function importTextFiles(files) {
         created: created || now, modified: modified || now,
         pinned, favorite: false, archived: false, trashed: false,
       };
+      if (tags.length) n.tags = tags;
+      if (fmExtra) n.fmExtra = fmExtra;   // front matter keys Flynn does not use (aliases, cssclass …) are kept and written back
       await saveNote(n);
       added.push(n);
     } catch { skipped.push(f.name); }
@@ -368,52 +324,6 @@ async function saveNote(n) {
 
 /* ---------- Markdown export ---------- */
 function toMarkdown(n) {
-  const iso = t => new Date(t).toISOString();
-  const head = ['---', `title: ${JSON.stringify(titleOf(n))}`, `created: ${iso(n.created)}`, `modified: ${iso(n.modified)}`];
-  if (n.tags?.length) head.push(`tags: [${n.tags.join(', ')}]`);
-  if (n.pinned) head.push('pinned: true');
-  head.push('---', '');
-  const d = document.createElement('div'); d.innerHTML = n.html || '';
-  return head.join('\n') + md(d).replace(/\n{3,}/g, '\n\n').trim() + '\n';
-}
-function md(node) {
-  let out = '';
-  node.childNodes.forEach(c => {
-    if (c.nodeType === 3) { out += c.textContent; return; }
-    if (c.nodeType !== 1) return;
-    const t = c.tagName, inner = () => md(c);
-    switch (t) {
-      case 'B': case 'STRONG': out += `**${inner()}**`; break;
-      case 'I': case 'EM': out += `*${inner()}*`; break;
-      case 'U': out += `<u>${inner()}</u>`; break;
-      case 'S': case 'STRIKE': case 'DEL': out += `~~${inner()}~~`; break;
-      case 'A': out += `[${inner()}](${c.getAttribute('href')})`; break;
-      case 'H1': out += `\n\n# ${inner()}\n\n`; break;
-      case 'H2': out += `\n\n## ${inner()}\n\n`; break;
-      case 'H3': out += `\n\n### ${inner()}\n\n`; break;
-      case 'CODE': out += '`' + c.textContent + '`'; break;
-      case 'IMG': out += `![${c.getAttribute('alt') || ''}](${c.getAttribute('src')})`; break;
-      case 'TABLE': {
-        const rows = [...c.querySelectorAll('tr')].map(r => '| ' + [...r.children].map(x => md(x).trim().replace(/\n+/g, ' ').replace(/\|/g, '\\|')).join(' | ') + ' |');
-        if (rows.length) { const n = c.querySelector('tr').children.length; rows.splice(1, 0, '|' + ' --- |'.repeat(n)); out += '\n\n' + rows.join('\n') + '\n\n'; }
-        break;
-      }
-      case 'HR': out += '\n\n---\n\n'; break;
-      case 'BR': out += '\n'; break;
-      case 'PRE': out += '\n\n```' + cleanLang(c.dataset.lang) + '\n' + preText(c) + '\n```\n\n'; break;
-      case 'BLOCKQUOTE': out += '\n\n' + inner().trim().split('\n').map(l => '> ' + l).join('\n') + '\n\n'; break;
-      case 'UL': case 'OL': {
-        let i = 0; out += '\n';
-        c.childNodes.forEach(li => {
-          if (li.tagName !== 'LI') return; i++;
-          const mark = c.classList.contains('check') ? (li.classList.contains('done') ? '- [x] ' : '- [ ] ') : t === 'OL' ? `${i}. ` : '- ';
-          out += mark + md(li).trim().replace(/\n/g, '\n  ') + '\n';
-        });
-        out += '\n'; break;
-      }
-      case 'P': case 'DIV': out += `\n\n${inner()}\n\n`; break;
-      default: out += inner();
-    }
-  });
-  return out;
+  const body = MD.fromHtml(n.html || '');
+  return MD.buildFrontMatter(n, titleOf(n)) + body + (body ? '\n' : '');
 }

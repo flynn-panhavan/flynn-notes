@@ -313,16 +313,16 @@ kbd {
 #tools select {
   border-radius: 11px;
 }
-#editor blockquote {
+:is(#editor, #preview) blockquote {
   border-radius: 0 12px 12px 0;
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 9%, transparent), transparent 85%);
 }
-#editor pre {
+:is(#editor, #preview) pre {
   border-radius: 14px;
   box-shadow: var(--shadow-sm), var(--hl);
 }
-#editor h1,
-#editor h2 {
+:is(#editor, #preview) h1,
+:is(#editor, #preview) h2 {
   letter-spacing: -0.025em;
 }
 [data-motion="full"] #editor {
@@ -513,7 +513,7 @@ footer {
   inset: 0;
 }
 [data-theme="anime"] #title,
-[data-theme="anime"] #editor h1 {
+[data-theme="anime"] :is(#editor, #preview) h1 {
   text-shadow: 0 0 22px rgba(255, 143, 199, 0.35);
 }
 [data-theme="anime"] .brand > span:not(.logo) {
@@ -522,16 +522,16 @@ footer {
   background-clip: text;
   color: transparent;
 }
-[data-theme="anime"] #editor a {
+[data-theme="anime"] :is(#editor, #preview) a {
   text-shadow: 0 0 14px rgba(255, 143, 199, 0.4);
 }
-[data-theme="anime"] #editor hr {
+[data-theme="anime"] :is(#editor, #preview) hr {
   border: 0;
   height: 2px;
   background: linear-gradient(90deg, transparent, #ff9ccf, #a9a2ff, #7de3ff, transparent);
   opacity: 0.7;
 }
-[data-theme="anime"] #editor ul.check li.done::before {
+[data-theme="anime"] :is(#editor, #preview) ul.check li.done::before {
   box-shadow: 0 0 12px rgba(255, 143, 199, 0.7);
 }
 [data-theme="anime"] ::selection {

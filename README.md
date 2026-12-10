@@ -7,7 +7,7 @@
 **A modern notepad that lives in Chrome's side panel, or opens as a full page.**
 Fast writing, notebooks, web clipping, and Markdown files saved to a folder you choose.
 
-![Version](https://img.shields.io/badge/version-2.12.0-C2603A)
+![Version](https://img.shields.io/badge/version-2.16.0-C2603A)
 ![Platform](https://img.shields.io/badge/platform-Chrome-4285F4?logo=googlechrome&logoColor=white)
 ![Manifest](https://img.shields.io/badge/Manifest-V3-34A853)
 ![Dependencies](https://img.shields.io/badge/runtime%20dependencies-0-success)
@@ -47,7 +47,7 @@ Flynn Notes is a Manifest V3 Chrome extension for quick, distraction-free note t
 
 | | |
 | --- | --- |
-| **Current version** | 2.12.0 |
+| **Current version** | 2.16.0 |
 | **Platform** | Google Chrome (Manifest V3) |
 | **Language** | Vanilla JavaScript, HTML, CSS |
 | **Build tooling** | None. The folder loads directly into Chrome. |
@@ -63,6 +63,16 @@ Flynn Notes is a Manifest V3 Chrome extension for quick, distraction-free note t
 - **Flexible saving**: save instantly, N minutes after you start writing, or only when you press Save. Unsaved text is kept as a draft and restored if the panel closes.
 - **Writing statistics**: word count, character count and estimated reading time.
 
+### Markdown views
+- **Four views, one note.** A switch under the Back / Next / Save bar changes how the same note is shown: **Rich** (the normal editor), **Markdown** (the source text), **Split** (source and live preview, stacked in the side panel and side by side in a wide tab) and **Read** (a clean reader). The last view you used is remembered.
+- **Markdown toolbar.** In Markdown and Split the toolbar becomes Markdown tools: bold, italic, strikethrough, highlight, inline code, H1 to H3, bullet / numbered / task lists, quote, link, image, table, code block and horizontal line. They wrap the selection, or toggle the marker if it is already there.
+- **Source editing helpers.** `Enter` continues a list, a task list or a quote (and ends it on an empty item), `Tab` / `Shift+Tab` indent and outdent lines, `Ctrl+B`, `Ctrl+I`, `Ctrl+K` and `Ctrl+Shift+X` format, and undo / redo work as in any text box.
+- **Reader.** A centred column with a title block, reading time and word count. The **Aa** button sets text size, line spacing, width and font. Task boxes can be ticked in the reader, code blocks have a Copy button, and footnote markers jump to their note.
+- **Outline.** The outline button lists every heading of the note, marks the section you are in and jumps to it. It works in all four views.
+- **Reorder sections.** Drag a heading in the outline to move its whole section (the heading, its text and its sub-headings) to a new place; a line shows where it will land. Or focus a heading and press `Alt + ↑` / `Alt + ↓` to swap it with the neighbouring section of the same level. Moving keeps each heading's own level. Footnote definitions at the end of a note stay at the end, and a heading inside a quote cannot be moved (its row has no grip). Works in all four views except for notes in the Trash. A toast offers **Undo**; Back and `Ctrl+Z` also undo the move (see [Undoing a move](#undoing-a-section-move)).
+- **Find and replace.** The magnifier button (or `Ctrl + F`; `Ctrl + H` opens it with Replace) searches the open note in every view and paints all matches, with the current one in orange. Options: **Aa** match case, **ab** whole word, **.\*** regular expression (`Alt + C`, `Alt + W`, `Alt + R`); they are remembered. `Enter` / `Shift + Enter` (or `F3`) step through the matches. In Replace, `Enter` replaces the current match and moves on, and `Ctrl + Alt + Enter` (or **All**) replaces every match. With regular expressions on, the replacement understands `$1`, `$&`, `$<name>` and `$$`; otherwise it is taken literally. Whole word works for every script, Khmer included, and treats a zero-width space as a word break. Details and limits: [Find and replace](#find-and-replace-details).
+- **Smart paste.** Text copied from a web page, Google Docs, Word, a spreadsheet or another Flynn note keeps its structure: headings, bold, italic, underline, strike, links, lists, checklists, code blocks (with their language), tables, quotes and images. Fonts, sizes, colours and everything else are dropped, so it takes on the note's own look. In the Markdown and Split views it arrives as Markdown. A web address pasted **over selected text** turns that text into a link. Text copied from a code editor or a terminal has no such formatting and pastes as plain text with its exact spacing. Pasting inside a code block, and `Ctrl + Shift + V` anywhere, always paste plain text. Settings > Smart paste turns the whole thing off. Details: [Smart paste](#smart-paste-details).
+
 ### Organization
 - **Notebooks**: separate spaces for notes; move, rename or delete them.
 - **Pin, favorite, archive and trash** for every note.
@@ -70,8 +80,9 @@ Flynn Notes is a Manifest V3 Chrome extension for quick, distraction-free note t
 
 ### Capture and export
 - **Web clipping**: select anything on a page, right-click, and save it to a "Web clips" note with the page link. The clip keeps its formatting like copy and paste does: headings, bold, italic, underline, strike, text colour, highlight, links, lists, checklists, tables, images, inline code and code blocks (with their language).
-- **Import** `.md`, `.markdown` and `.txt` files by button, menu or drag and drop.
-- **Export**: download a note as Markdown (named exactly like the note), or back up and restore all notes from Settings → Storage.
+- **Import** `.md`, `.markdown` and `.txt` files by button, menu or drag and drop. Front matter `title`, `created`, `modified`, `pinned` and `tags` are read, and any other front matter keys (for example `aliases`) are kept and written back on export.
+- **Export**: download a note as Markdown (named exactly like the note), copy it as Markdown from the note menu, or back up and restore all notes from Settings → Storage.
+- **Full Markdown support**: headings 1 to 6, nested bullet / numbered / task lists, nested quotes, tables with column alignment, footnotes, `==highlight==`, images, `<u>`, `<sub>`, `<sup>`, `<kbd>` and coloured text. Markdown that comes out of a note goes back in unchanged (see [Markdown engine](#markdown-engine)).
 - **Save folder**: connect a folder and each notebook becomes a subfolder of Markdown files.
 - **Print / PDF**: A4 print layout through the browser print dialog.
 
@@ -113,6 +124,14 @@ Notes live in Chrome extension storage and survive updates. Export a backup befo
 | I want to… | Do this |
 | --- | --- |
 | Open the notes | Click the toolbar icon, or press `Alt + Shift + S` |
+| Switch between Rich, Markdown, Split and Read | Use the switch under the Back / Next / Save bar, or press `Ctrl + Alt + M` to cycle |
+| Jump to a heading | Click the outline button (or press `Ctrl + Alt + O`) and pick a heading |
+| Move a section | Drag its heading in the outline, or focus it there and press `Alt + ↑` / `Alt + ↓` |
+| Find in the note | `Ctrl + F` (the selected text is filled in); `Esc` closes and leaves the match selected |
+| Find and replace | `Ctrl + H`, or the arrow at the left of the find bar |
+| Paste with formatting | `Ctrl + V` (web pages, Docs and Word arrive as clean formatting) |
+| Paste as plain text | `Ctrl + Shift + V` |
+| Turn a selection into a link | Select the text, then paste a web address over it |
 | Add a code block | Click the `</>` button, press `Ctrl + Alt + C`, or type ```` ```js ```` and Space |
 | Copy or download a code block | Use **Copy** / **Download** in the block's header |
 | Start a new note | Press `Alt + Shift + N`, or use **New note** in the drawer |
@@ -134,7 +153,12 @@ Notes live in Chrome extension storage and survive updates. Export a backup befo
 | Decrease editor font size | `Ctrl + Shift + ,` |
 | Code block | `Ctrl + Alt + C` |
 | Hide or show the toolbar | `Alt + T` |
+| Switch view (Rich / Markdown / Split / Read) | `Ctrl + Alt + M` |
+| Show the outline | `Ctrl + Alt + O` |
+| Heading 3 | `Ctrl + Alt + 3` |
 | Pin or unpin the toolbar | `Alt + P` |
+
+In the Markdown view, `Ctrl + B`, `Ctrl + I`, `Ctrl + K` and `Ctrl + Shift + X` wrap the selection in bold, italic, a link and strikethrough.
 
 Editor shortcuts can be changed in **Settings → Shortcuts**. Extension-level shortcuts (the first three) are managed at `chrome://extensions/shortcuts`.
 
@@ -167,7 +191,9 @@ Open Settings from the drawer or the extension's options page. It has seven sect
 └──────────┬───────────┘           └──────────┬───────────┘
            │            js/shared.js          │
            └─────► storage · prefs · folder ◄─┘
-                   sync · Markdown helpers
+                   sync · import / export
+                          │
+                   js/markdown.js  (MD: Markdown ⇄ HTML)
            │
            └──► pages/print.html + js/print.js  (print view)
 ```
@@ -175,6 +201,7 @@ Open Settings from the drawer or the extension's options page. It has seven sect
 - **One interface, two containers.** `sidepanel.html` runs both in Chrome's side panel and in a normal tab. `app.js` uses `chrome.tabs.getCurrent()` to tell which one it is in.
 - **Storage as the message bus.** The service worker never talks to the page directly. It writes a command (for example "new note" or a clipped note) to `chrome.storage.local`, and the page reacts to the storage change.
 - **Shared module.** `shared.js` holds storage access, preferences, folder sync and Markdown conversion, and is loaded by every page.
+- **HTML is the stored format, Markdown is a view.** Notes are saved as HTML. The Markdown view shows `MD.fromHtml(html)`; typing there rebuilds the HTML with `MD.toHtml(text)` (debounced, and always before a save). Split and Read draw their preview from the Markdown, so what you read is what the `.md` file contains.
 - **No build step.** Plain scripts loaded with `<script>`. No bundler, transpiler or package manager.
 
 ### Script load order
@@ -183,9 +210,9 @@ Order matters because the files share globals, with no module system.
 
 | Page | Scripts, in order |
 | --- | --- |
-| `sidepanel.html` | `sg-early.js` (in `<head>`) → `sg-motion.js` → `shared.js` → `app.js` → `spotlight.js` (deferred) |
-| `options.html` | `sg-early.js` (in `<head>`) → `sg-motion.js` → `shared.js` → `options.js` → `spotlight.js` (deferred) |
-| `print.html` | `shared.js` → `print.js` (always Ember, light) |
+| `sidepanel.html` | `sg-early.js` (in `<head>`) → `sg-motion.js` → `markdown.js` → `shared.js` → `app.js` → `spotlight.js` (deferred) |
+| `options.html` | `sg-early.js` (in `<head>`) → `sg-motion.js` → `markdown.js` → `shared.js` → `options.js` → `spotlight.js` (deferred) |
+| `print.html` | `markdown.js` → `shared.js` → `print.js` (always Ember, light) |
 
 ### Stylesheet load order
 
@@ -214,7 +241,10 @@ flynn-notes/
 ├── js/                      # Scripts
 │   ├── background.js        # Service worker: commands, context menus, full-page opener
 │   ├── app.js               # Editor and note interactions
-│   ├── shared.js            # Storage, preferences, folder sync, Markdown helpers
+│   ├── markdown.js          # Markdown engine (MD.toHtml, MD.fromHtml, front matter, outline, section moves); no dependencies
+│   ├── find.js              # Find and replace engine (FIND.compile, textMatches, domMatches, applyDom); no dependencies
+│   ├── paste.js             # Smart paste (PASTE.clean turns clipboard HTML into editor HTML, PASTE.asUrl, PASTE.mdLink); no dependencies
+│   ├── shared.js            # Storage, preferences, folder sync, import / export
 │   ├── options.js           # Settings behavior
 │   ├── print.js             # Print preparation
 │   ├── sg-motion.js         # Controller for the motion kit (window.SGM)
@@ -232,12 +262,13 @@ flynn-notes/
 │   ├── polish.css           # Final polish layer
 │   ├── sg-motion.css        # Motion kit animations
 │   └── fonts.css            # Local @font-face definitions
+├── tests/                   # Markdown round-trip tests (open roundtrip.html, or run: node tests/run.mjs)
 ├── fonts/                   # Bundled .woff2 files
 ├── icons/                   # 16, 48 and 128 px extension icons
 └── vendor/                  # Bundled third-party assets (Font Awesome)
 ```
 
-**Size at a glance:** about 5,900 lines across 6 scripts, 9 stylesheets and 3 pages. The largest file is `js/app.js` (about 2,000 lines).
+**Size at a glance:** about 7,000 lines across 7 scripts, 9 stylesheets and 3 pages. The largest file is `js/app.js` (about 2,000 lines).
 
 ## Data and storage
 
@@ -245,14 +276,77 @@ All data stays in your browser. There is no account, server or cloud sync.
 
 | Key | Contents |
 | --- | --- |
-| `note:<id>` | One entry per note: `id`, `title`, `html`, `created`, `modified`, plus flags `pinned`, `favorite`, `archived`, `trashed` and `clips`. Code blocks are `<pre data-lang="js">`; the language header is drawn by the editor and is not stored |
-| `prefs` | Appearance, typography, editor and shortcut preferences |
+| `note:<id>` | One entry per note: `id`, `title`, `html`, `created`, `modified`, plus flags `pinned`, `favorite`, `archived`, `trashed` and `clips`, and, from Markdown files, `tags` and `fmExtra` (front matter keys Flynn does not use). Code blocks are `<pre data-lang="js">`; the language header is drawn by the editor and is not stored |
+| `prefs` | Appearance, typography, editor and shortcut preferences, the last `viewMode` and the Read mode `reader` settings |
 | `activeSide` | The note currently open |
 | `cmd` | A one-off command from the service worker to the page |
 
 Storage area: `chrome.storage.local` with `unlimitedStorage`.
 
 **Optional save folder.** When you connect a folder through the File System Access API, each note is also written as a Markdown file, and each notebook becomes a subfolder. Files are named exactly like the note (`Shopping list.md`); duplicate titles become `Title (2).md`. Code blocks are written as fenced blocks with their language (```` ```js ````) and read back the same way on import.
+
+## Markdown engine
+
+`js/markdown.js` is one self-contained file that converts in both directions. It is used by the editor views, import, export, the save folder and the tests.
+
+| Function | Does |
+| --- | --- |
+| `MD.toHtml(text)` | Markdown to the HTML the editor stores. Output is escaped, and only a short list of tags (`u`, `mark`, `sub`, `sup`, `kbd`, coloured `span`) can come through from raw HTML, so a note can never run script. |
+| `MD.fromHtml(htmlOrNode)` | Editor HTML to Markdown. Characters that would be read as formatting are escaped, and adjacent marks are merged. |
+| `MD.parseFrontMatter(text)` / `MD.buildFrontMatter(note)` | Front matter with `title`, `created`, `modified`, `pinned`, `tags` and unknown keys kept as they were. |
+| `MD.outline(text)` | The headings of a Markdown text with their line numbers (`quoted: true` for a heading inside a block quote). Fenced code is skipped. |
+| `MD.moveSection(text, from, to)` | Moves the section of heading `from` in front of heading `to` (`to` = the heading count for the end). Returns `{ text, index }`, or `null` if the move would do nothing or is not allowed. Keeps one blank line around the moved block and leaves closing footnote definitions at the end. |
+| `MD.moveSectionDom(root, els, from, to)` | The same move on the editor's blocks. `els[i]` is the element of heading `i`; only headings that sit directly in `root` can move. |
+| `MD.canMove(levels, from, to)` / `MD.sectionEnd(levels, i)` / `MD.siblingTarget(levels, i, dir)` | The shared plan: which drops are legal, where a section ends, and the target for `Alt + ↑` / `Alt + ↓`. `levels` is the list of heading levels, with `0` for a heading that cannot move. |
+
+**What does not survive in Markdown:** font family and font size (the file uses your Flynn font), and highlight colours other than the default yellow are written as `<mark style="background-color:#…">`. Editing a note in the Markdown view rebuilds it from the text, so these are dropped at that point; only viewing never changes the note.
+
+### Find and replace details
+
+`js/find.js` holds the search (`FIND`); `js/app.js` holds the find bar. Both are covered by `tests/`.
+
+| Function | Purpose |
+| --- | --- |
+| `FIND.compile(query, { case, word, regex })` | Returns `{ re }`, `{ error }` (with the browser's message) or `{ empty: true }`. Plain text is escaped; whole word uses Unicode letter, mark, digit and underscore lookarounds, so it also works for `c++` and for Khmer; regex mode adds the `m` flag, so `^` and `$` match at every line (every block in the Rich view). |
+| `FIND.textMatches(text, re, limit)` | Matches in a plain string (the Markdown view). Empty matches are skipped. |
+| `FIND.domMatches(root, re, { limit, skip })` | Matches in the editor or reader. The text of all text nodes is joined, so a match can cross formatting such as `hel<b>lo</b>`, but never a paragraph, list item, table cell or `<br>`. |
+| `FIND.expand(replacement, match, regex)` / `FIND.replaceAll(text, list, replacement, regex)` | The replacement for one match, and for a whole string. `$&`, `$1`, `$<name>`, `` $` ``, `$'` and `$$` behave like `String.replace`. |
+| `FIND.applyDom(list, replacement, regex, root)` | Replaces matches from the last to the first. The replacement goes into the first text node of a match, so it keeps that text's formatting; inline elements left empty are removed. |
+
+How it behaves:
+
+- **Rich and Read** are searched in the rendered text; matches are painted with the browser's highlight layer, so searching never changes the note's HTML. **Markdown and Split** are searched in the Markdown text, so a word can be broken by formatting marks (`**ca**t` is not `cat`); matches are painted on a layer behind the text box. Split does not paint the preview.
+- **Replace** is off in Read (the reader is a view) and for notes in the Trash; Find still works there.
+- **Undo.** *Replace* is an ordinary edit, so the normal undo reverts it. *Replace all* is one undo step in the Markdown box (Redo works too); in Rich, and in the Markdown box for edits over about 24,000 characters, the browser's undo is too slow or cannot see the change, so a snapshot is kept instead: the toast's **Undo**, Back and `Ctrl+Z` restore it until you type something else, and there is no Redo.
+- **Limits.** At most 5,000 matches are painted ("5000+" is shown); *Replace all* still replaces every match. A pattern with nested repetition such as `(a+)+$` can take a very long time on long notes, because the browser runs a regular expression without a time limit; close the bar or reload the panel if that happens.
+
+### Smart paste details
+
+`js/paste.js` holds the cleaning (`PASTE`); `js/app.js` holds the two paste handlers (the editor and the Markdown box). Both are covered by `tests/`.
+
+| Function | Purpose |
+| --- | --- |
+| `PASTE.clean(html)` | Returns `{ rich, html, inline, fragment }`. `html` is the clipboard HTML rewritten as the HTML the editor itself makes, so `MD.fromHtml(html)` gives clean Markdown. `rich` is `false` when the clipboard has no real formatting; `inline` is `true` when the result is one paragraph, and `fragment` is then its content, to insert into the current line. |
+| `PASTE.asUrl(text)` | The address for a clipboard that is exactly one web address (`http`, `https`, `mailto`, `tel`, or `www.…`), otherwise `null`. |
+| `PASTE.mdLink(label, url)` | A Markdown link whose label and address cannot break out of the brackets (`[` `]` are escaped, spaces and parentheses in the address are encoded). |
+
+What is kept and what is dropped:
+
+- **Kept:** headings, paragraphs, bold / italic / underline / strike (as tags, or as styles such as Google Docs' `font-weight:700`), highlights, inline code, links, nested lists, checklists (GitHub's checkboxes and this editor's own), code blocks with their language, quotes, tables (the first row becomes the header; alignment is kept), horizontal rules, images.
+- **Dropped:** scripts, styles, frames, forms, svg, media, comments, hidden elements, every `class`, `id`, `style` and event attribute, fonts, sizes and colours. Links that are not `http`, `https`, `mailto` or `tel` (so no `javascript:` links) or that only point inside the page (`#section`, citation markers like `[1]`) lose the link and keep their text. Images are kept only for `http(s)` addresses and small embedded pictures; tracking pixels are dropped. Spaces are moved out of bold, italic and links, and non-breaking spaces become spaces.
+- **Not formatting, so pasted as plain text:** text copied from a code editor or terminal (the HTML only carries colours and fonts). A one-cell table is treated as text too.
+
+How it behaves:
+
+- **Rich view** inserts the cleaned HTML with the browser's own insert, so `Ctrl + Z` undoes it; a phrase goes into the current line and a block starts new blocks. **Markdown and Split** insert the Markdown at the cursor with a blank line around a block; a paste over about 24,000 characters skips the browser's undo (which would take seconds) and the toast's **Undo** restores a snapshot instead.
+- **A web address over selected text:** Rich makes a link; the Markdown box writes `[selected text](address)`. It needs a selection on a single line, and only the schemes above (a `javascript:` address is pasted as ordinary text). Without a selection the address is pasted as text.
+- **Plain text wins** inside a code block (a fenced block in the Markdown box), with `Ctrl + Shift + V` (used up by that one paste), and when Smart paste is off.
+- **Limits.** `MD.fromHtml` removes zero-width spaces when it writes Markdown (a test in `tests/cases.js` pins that), so Khmer word-break marks survive in Rich view but not in the Markdown view. Word's list paragraphs (`MsoListParagraph`) arrive as ordinary paragraphs, not lists. Images are linked, not downloaded, so they disappear if the page removes them. A page over 2 MB is pasted as plain text. Pictures on the clipboard (screenshots) are not pasted.
+
+**Round-trip rule:** `toHtml` and `fromHtml` are a pair. Text that comes out of `fromHtml` must go back through `toHtml` and out of `fromHtml` unchanged. `tests/cases.js` holds canonical Markdown, editor HTML and hostile input; run `node tests/run.mjs` (needs Playwright) or open `tests/roundtrip.html` in a browser. Change one direction, run the tests.
+
+#### Undoing a section move
+In Markdown and Split the move is one edit made with `execCommand`, so the textarea's own undo reverts it in a single step. In Rich and Read the editor's blocks are moved directly, which the browser's undo cannot see, so the move keeps a snapshot of the note; **Undo** in the toast, Back and `Ctrl+Z` restore it, but only while nothing else has been typed (after that, normal undo applies and the snapshot is dropped). There is no Redo for a snapshot undo; drag the section again.
 
 ## Permissions and privacy
 
@@ -333,6 +427,11 @@ The project has no linter or formatter configured. Follow the existing conventio
 - [ ] Every path in `manifest.json` and `pages/*.html` resolves
 - [ ] Side panel, full page, Settings and print view all open
 - [ ] New note, save, undo / redo, import and export all work
+- [ ] `tests/roundtrip.html` shows all tests passing
+- [ ] Rich, Markdown, Split and Read all open, edits in Markdown are saved, and the outline jumps to a heading
+- [ ] In every view, dragging a heading in the outline moves its section (sub-headings along), the note saves, and Undo puts it back; `Alt + ↑` / `Alt + ↓` work; a Trash note shows no grips
+- [ ] Smart paste: copy a web page section and a Google Docs snippet into Rich and into the Markdown box (clean headings, bold, links, lists, table; no fonts or colours); a URL over selected text makes a link; `Ctrl + Shift + V` and a code block paste plain; `Ctrl + Z` undoes a paste
+- [ ] `Ctrl + F` finds in Rich, Markdown, Split and Read (matches painted, count right, the three options work); `Ctrl + H` replaces one and all, with `$1` in regex mode; Undo restores a Replace all; Read and Trash notes cannot replace
 - [ ] Light, dark, Auto and Anime Night themes checked, in both Ember and Stitch, with all 4 accents
 - [ ] Stitch: every background pattern checked at 12, 24 and 64 px in light and dark; pattern None and spotlight Off work
 - [ ] Notes survive a reload of the extension
@@ -372,6 +471,43 @@ Commit messages use a short imperative summary, for example `Add full-page butto
 No license file is currently included. Unless a license is added to this repository, all rights remain with the copyright holder. Add a `LICENSE` file before sharing or publishing the project, and update this section to match.
 
 ## Changelog
+
+### 2.16.0
+
+- **Smart paste.** Pasting from a web page, Google Docs, Word, a spreadsheet or another Flynn note keeps headings, bold, italic, underline, strike, links, lists, checklists, code blocks (with their language), tables, quotes and images, and drops fonts, colours, scripts and everything else; in the Markdown and Split views it arrives as Markdown. A web address pasted over selected text makes a link. Text from a code editor or terminal still pastes as plain text with its exact spacing; inside a code block, and with `Ctrl + Shift + V`, paste is always plain. New setting: **Settings > Smart paste** (on by default). Before this version every paste was plain text.
+- Pasted HTML is untrusted: it is rebuilt from scratch rather than filtered, so only editor tags and attributes, and only `http(s)`, `mailto` and `tel` links, can come out. 19 hostile inputs are in the tests.
+- Find now matches a non-breaking space with a normal space in Rich and Read (Chrome inserts these when you type or paste next to a space).
+- New `js/paste.js` (`PASTE`).
+- **Tests:** 69 new cases in `tests/` (238 in all): 39 realistic clipboards (Chrome, Google Docs, GitHub, Wikipedia, spreadsheets, VS Code, Word) with their cleaned HTML and Markdown checked by hand, address detection, a safety check that nothing but editor markup comes out of hostile input, idempotence, and the engine round trip of every result.
+
+### 2.15.0
+
+- **Find and replace** in every view (`Ctrl + F`, `Ctrl + H`, or the magnifier button): match case, whole word (any script, Khmer included) and regular expressions with `$1`, `$&` and `$<name>`; all matches painted, current match in orange, match count, previous / next, Replace and Replace all. Options are remembered. Matches can cross inline formatting in Rich view. Replace is off in Read and for notes in the Trash.
+- **Undo for Replace all:** one native step in the Markdown box (with Redo); a snapshot with an **Undo** toast in Rich and for very large edits (the Back button and `Ctrl+Z` use it too).
+- **Large notes:** edits over about 24,000 characters in the Markdown box no longer go through `execCommand`, which took 2.6 s for 100 KB and 24 s for 300 KB; they are written directly and undone from a snapshot. This also speeds up moving a section in a big note.
+- New `js/find.js` (`FIND`), and shortcuts `Find in note` and `Find and replace`, which can be changed in Settings like the others.
+- **Tests:** 47 new cases in `tests/` (169 in all): table-driven matches and replacements (case, whole word with accents and Khmer, regex, errors), `$`-expansion checked against `String.replace` in 375 combinations, and the editor path (matches across formatting, never across paragraphs, replace agrees with a plain string replace).
+
+### 2.14.0
+
+- **Reorder sections from the outline.** Drag a heading in the outline to move its whole section, sub-headings included, with a drop line showing where it lands. `Alt + ↑` / `Alt + ↓` swap a section with its neighbour from the keyboard. Works in Rich, Markdown, Split and Read.
+- **Safe moves.** Footnote definitions at the end of a note stay at the end; headings inside a quote stay with their quote; text before the first heading stays on top; notes in the Trash cannot be reordered; dropping a section into itself or where it already is does nothing.
+- **Undo for a move.** The toast has an **Undo** button, and Back and `Ctrl+Z` undo the move too (one step in the Markdown box; a snapshot in Rich and Read, kept until you type).
+- Toasts can now carry an action button.
+- `MD.outline` marks quoted headings; new `MD.moveSection`, `MD.moveSectionDom`, `MD.canMove`, `MD.sectionEnd` and `MD.siblingTarget`.
+- **Tests:** 36 new cases in `tests/` (122 in all): table-driven moves and refusals, a sweep of every legal move of a messy note (no line lost, footnotes stay last), the editor path, and text and editor moves agreeing.
+
+### 2.13.0
+
+- **Markdown becomes a real view of every note.** A new switch under the Back / Next / Save bar shows the note as **Rich**, **Markdown** (source), **Split** (source and live preview, synced scrolling) or **Read**. Switching never changes the note; only typing in Markdown rebuilds it, and it is rebuilt before every save, draft and export.
+- **New Markdown toolbar** in the Markdown and Split views, plus list continuation on `Enter`, `Tab` / `Shift+Tab` indent, and `Ctrl+B` / `Ctrl+I` / `Ctrl+K` / `Ctrl+Shift+X`.
+- **Reader mode** with a title block, reading time, adjustable text size, line spacing, width and font, clickable task boxes, code Copy buttons and footnote jumps.
+- **Outline** of the note's headings in every view, with the current section marked and click-to-jump.
+- **New Markdown engine** (`js/markdown.js`) replaces the old converters. Headings 1 to 6 (they used to collapse to two levels), nested lists, nested quotes, tables with alignment, images, footnotes, `==highlight==`, `<u>`, `<sub>`, `<sup>`, `<kbd>`, setext headings, autolinks, task lists and coloured text now round-trip. Text characters that Markdown would read as formatting are escaped on export, and code blocks keep blank lines (export used to collapse them).
+- **Front matter** `tags` are imported and exported, and unknown keys such as `aliases` are kept and written back.
+- **Heading 3** button and `Ctrl+Alt+3`, `###` + Space makes a Heading 3, and Heading 4 to 6 display properly.
+- **Copy as Markdown** in the note menu. New shortcuts `Ctrl+Alt+M` (switch view) and `Ctrl+Alt+O` (outline), both changeable in Settings → Shortcuts.
+- **Round-trip tests** in `tests/` (86 cases: canonical Markdown, editor HTML, hostile input, front matter, outline, speed).
 
 ### 2.12.0
 

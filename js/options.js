@@ -424,6 +424,8 @@ function renderEditor() {
         <span class="switch"><input type="checkbox" id="tbPin" ${prefs.toolbarPinned !== false ? "checked" : ""}><i></i></span></label>
       <label class="sw-row"><span class="tx">Auto-format while typing<small>Turns shortcuts like <kbd>-</kbd> + Space into lists and headings as you write. Enter continues a list; Enter on an empty item ends it.</small></span>
         <span class="switch"><input type="checkbox" id="auto" ${prefs.autoFormat ? "checked" : ""}><i></i></span></label>
+      <label class="sw-row"><span class="tx">Smart paste<small>Keeps the structure of what you paste from a web page, Google Docs or Word (headings, bold, links, lists, code, tables) and drops the rest; in the Markdown view it arrives as Markdown. A web address pasted over selected text turns that text into a link. <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> always pastes plain text.</small></span>
+        <span class="switch"><input type="checkbox" id="smartPaste" ${prefs.smartPaste !== false ? "checked" : ""}><i></i></span></label>
       <div class="sw-row"><span class="tx">Spell check languages<small>Chrome checks against the languages you enable in its own settings.</small></span>
         <button class="outline" id="langs"><i class="fa-solid fa-arrow-up-right-from-square"></i>Chrome language settings</button></div>
     </div>
@@ -459,6 +461,7 @@ function renderEditor() {
     });
   $("#spell").onchange = (e) => update({ spellcheck: e.target.checked });
   $("#auto").onchange = (e) => update({ autoFormat: e.target.checked });
+  $("#smartPaste").onchange = (e) => update({ smartPaste: e.target.checked });
   $("#tbShow").onchange = (e) => update({ toolbarHidden: !e.target.checked });
   $("#tbPin").onchange = (e) => update({ toolbarPinned: e.target.checked });
   $("#langs").onclick = () =>
