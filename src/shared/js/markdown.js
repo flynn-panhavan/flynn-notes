@@ -172,9 +172,58 @@ const MD = (() => {
   const isTableAt = (lines, i) => i + 1 < lines.length && lines[i].includes('|') && TBL_SEP.test(lines[i + 1]) && lines[i + 1].includes('-') &&
     splitRow(lines[i]).length === splitRow(lines[i + 1]).length;
 
+  /* ---------- raw HTML blocks (Read and Split previews only) ----------
+     README-style notes use <div align="center">, <img>, <a>, <h3>... GitHub shows them; the editor never stores them
+     (toHtml leaves them as text so the note round-trips). toPreviewHtml turns them on for the preview only, through an
+     allow-list: known tags, known attributes, http(s)/relative URLs, no scripts, no styles, no event handlers. */
+  let RAW = false;
+  const HTML_START = /^ {0,3}<\/?(div|p|center|details|summary|h[1-6]|a|img|br|hr|table|picture|ul|ol|blockquote)(?=[\s/>]|$)/i;
+  const OK_TAGS = new Set(['div', 'p', 'center', 'details', 'summary', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'img', 'br', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
+    'ul', 'ol', 'li', 'blockquote', 'picture', 'b', 'strong', 'i', 'em', 'u', 's', 'del', 'sub', 'sup', 'kbd', 'code', 'small', 'span', 'mark']);
+  const VOID = new Set(['img', 'br', 'hr']);
+  const HTML_TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:"[^"]*"|'[^']*'|[^<>"'])*)>/g;
+  const HTML_ATTR = /([a-zA-Z][\w:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
+  const unent = s => String(s).replace(/&(amp|lt|gt|quot|#39|nbsp|#\d{1,6}|#x[0-9a-f]{1,6});/gi, (m, e) => {
+    const k = e.toLowerCase();
+    if (k === 'amp') return '&'; if (k === 'lt') return '<'; if (k === 'gt') return '>'; if (k === 'quot') return '"'; if (k === 'nbsp') return '\u00a0';
+    const n = k[0] === '#' ? (k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10)) : 0;
+    return n > 31 && n < 0x110000 ? String.fromCodePoint(n) : m;
+  });
+  function cleanAttrs(tag, raw) {
+    const keep = [];
+    let a;
+    HTML_ATTR.lastIndex = 0;
+    while ((a = HTML_ATTR.exec(raw))) {
+      const k = a[1].toLowerCase(), v = unent(a[2] ?? a[3] ?? a[4] ?? '').trim();
+      if (k === 'align' && /^(left|center|right)$/i.test(v)) keep.push(`align="${v.toLowerCase()}"`);
+      else if ((k === 'width' || k === 'height') && /^\d{1,4}(px|%)?$/.test(v) && (tag === 'img' || tag === 'table' || tag === 'td' || tag === 'th')) keep.push(`${k}="${v}"`);
+      else if ((k === 'alt' || k === 'title') && (tag === 'img' || tag === 'a')) keep.push(`${k}="${esc(v)}"`);
+      else if (k === 'src' && tag === 'img' && safeSrc(v) && /^(https?:|\/|\.|[\w-]+\/|data:image)/i.test(v)) keep.push(`src="${esc(v)}"`, 'referrerpolicy="no-referrer"');
+      else if (k === 'href' && tag === 'a' && safeHref(v) && /^(https?:|mailto:|#|\/|\.|[\w-]+\/)/i.test(v)) keep.push(`href="${esc(v)}"`);
+      else if (k === 'open' && tag === 'details') keep.push('open');
+      else if ((k === 'colspan' || k === 'rowspan') && /^\d{1,2}$/.test(v)) keep.push(`${k}="${v}"`);
+    }
+    return keep.length ? ' ' + keep.join(' ') : '';
+  }
+  function cleanHtml(src) {
+    let out = '', at = 0, m;
+    const text = t => esc(unent(t));
+    HTML_TAG.lastIndex = 0;
+    while ((m = HTML_TAG.exec(src))) {
+      out += text(src.slice(at, m.index));
+      at = m.index + m[0].length;
+      const name = m[2].toLowerCase();
+      if (!OK_TAGS.has(name)) { out += esc(m[0]); continue; }
+      if (m[1]) { if (!VOID.has(name)) out += `</${name}>`; continue; }
+      out += `<${name}${cleanAttrs(name, m[3])}>`;
+    }
+    return out + text(src.slice(at));
+  }
+
   // can this line interrupt a paragraph?
   function startsBlock(lines, i) {
     const l = lines[i];
+    if (RAW && HTML_START.test(l)) return true;
     if (FENCE.test(l) || ATX.test(l) || HR.test(l) || QUOTE.test(l) || FNDEF.test(l)) return true;
     const m = ITEM.exec(l);
     if (m && m[4] !== undefined && m[4].trim() && (/^[-+*]$/.test(m[2]) || parseInt(m[2], 10) === 1)) return true;
@@ -189,6 +238,13 @@ const MD = (() => {
       const l = lines[i];
       let m;
       if (!l.trim()) { i++; continue; }
+
+      if (RAW && HTML_START.test(l)) {
+        const buf = [];
+        while (i < lines.length && lines[i].trim()) buf.push(lines[i++]);
+        out.push({ type: 'html', html: cleanHtml(buf.join('\n')) });
+        continue;
+      }
 
       if ((m = FENCE.exec(l))) {
         const fence = m[2], lang = cleanLang(m[3]), buf = [];
@@ -354,7 +410,7 @@ const MD = (() => {
       else if (c === '~') e = n === '~' || p === '~';
       else if (c === '=') e = n === '=' || p === '=';
       else if (c === '[' || c === ']') e = hasLink;
-      else if (c === '<') e = /[A-Za-z\/!?]/.test(n || '');
+      else if (c === '<') e = /^<(?:\/?(?:u|mark|sub|sup|kbd|span|br)(?=[\s/>])|(?:https?:|mailto:)|[!?])/i.test(t.slice(i, i + 12)); // only what toHtml would read as a tag or autolink; <div>, <img>, <a> stay plain text, so pasted README HTML is not littered with backslashes
       else if (c === '|') e = !!cell;
       else if (ls && i === 0 && c === '#') e = /^#{1,6}(\s|$)/.test(t);
       else if (ls && i === 0 && c === '>') e = true;
@@ -755,5 +811,15 @@ const MD = (() => {
     return { element: els[from] };
   }
 
-  return { toHtml, fromHtml, parseFrontMatter, buildFrontMatter, outline, moveSection, moveSectionDom, sectionEnd, canMove, siblingTarget, inline, hexColor, version: 1 };
+  // the same as toHtml, but README-style HTML blocks are drawn instead of shown as text. For previews only.
+  function toPreviewHtml(src) {
+    RAW = true;
+    let html;
+    try { html = toHtml(src); } finally { RAW = false; }
+    if (!/<(div|center|details|table|ul|ol|blockquote|a|picture)[\s>]/.test(html)) return html;
+    // unbalanced tags from separate HTML blocks (<div> ... </div> with Markdown between them) are balanced by the parser
+    return new DOMParser().parseFromString('<!doctype html><body>' + html, 'text/html').body.innerHTML;
+  }
+
+  return { toHtml, toPreviewHtml, fromHtml, parseFrontMatter, buildFrontMatter, outline, moveSection, moveSectionDom, sectionEnd, canMove, siblingTarget, inline, hexColor, version: 1 };
 })();

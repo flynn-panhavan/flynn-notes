@@ -73,6 +73,7 @@ function setNum(el, v) {
 function applyPrefs() {
   applyPrefsToRoot(prefs);
   paintSidebar();
+  paintLineNumbers();
   editor.spellcheck = prefs.spellcheck;
   titleEl.spellcheck = prefs.spellcheck;
   $('[data-cmd="spell"]').classList.toggle("on", prefs.spellcheck);
@@ -896,6 +897,12 @@ menu.addEventListener("click", async (e) => {
       break;
     case "spell":
       toggleSpell();
+      break;
+    case "lines":
+      prefs = { ...prefs, lineNumbers: !prefs.lineNumbers };
+      savePrefs(prefs);
+      applyPrefs();
+      toast(prefs.lineNumbers ? "Line numbers on" : "Line numbers off");
       break;
     case "tab":
       openTab();
@@ -2087,7 +2094,7 @@ function renderPreview(md) {
       `<header class="rd-head"><h1>${mdEsc(titleEl.value.trim() || titleOf(n))}</h1>` +
       `<p>Edited ${mdEsc(fmt(n.modified || Date.now()))} · ${Math.max(1, Math.ceil(words / 200))} min read · ${words} words</p></header>`;
   }
-  preview.innerHTML = head + MD.toHtml(md);
+  preview.innerHTML = head + MD.toPreviewHtml(md);
   for (const pre of preview.querySelectorAll("pre")) {
     pre.dataset.src = pre.textContent;
     pre.insertAdjacentHTML("beforeend", '<button type="button" class="pv-copy" contenteditable="false"><i class="fa-regular fa-copy"></i><span>Copy</span></button>');
@@ -2095,6 +2102,59 @@ function renderPreview(md) {
   for (const a of preview.querySelectorAll("a")) { a.target = "_blank"; a.rel = "noopener noreferrer"; }
   preview.scrollTop = top;
 }
+/* ---------- line numbers (Markdown and Split) ----------
+   A gutter beside the textarea. Each number's row is as tall as that line is on screen, so wrapped lines keep the
+   numbers aligned. Heights come from a hidden copy of the text set in the same font and width. */
+const lnGutter = $("#lnGutter"), lnInner = $("#lnInner");
+let lnMirror = null, lnSig = "", lnRaf = 0;
+function paintLineNumbers() {
+  const on = prefs.lineNumbers !== false;
+  $("#mdwrap").classList.toggle("ln", on);
+  const t = $('[data-m="lines"] .tick');
+  if (t) t.style.visibility = on ? "visible" : "hidden";
+  lnSig = "";
+  scheduleLines();
+}
+function scheduleLines() {
+  if (lnRaf) return;
+  lnRaf = requestAnimationFrame(() => { lnRaf = 0; drawLines(); });
+}
+function drawLines() {
+  if (prefs.lineNumbers === false || !inSrcMode() || !src.clientWidth) return;
+  const n = src.value.split("\n").length, gw = Math.max(34, String(n).length * 9 + 22);
+  $("#mdwrap").style.setProperty("--ln-w", gw + "px"); /* the text is pushed right by the gutter's width, so measure after this */
+  Object.assign(lnGutter.style, { width: gw + "px", left: src.offsetLeft + "px", top: src.offsetTop + "px", height: src.clientHeight + "px" });
+  const cs = getComputedStyle(src), w = src.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const sig = src.value.length + ":" + w + ":" + cs.fontSize + ":" + cs.fontFamily + ":" + n + ":" + src.clientHeight;
+  if (sig === lnSig && lnInner.firstChild && src.value === lnMirror?._v) { syncLines(); return; }
+  lnSig = sig;
+  if (!lnMirror) {
+    lnMirror = document.createElement("div");
+    lnMirror.setAttribute("aria-hidden", "true");
+    lnMirror.style.cssText = "position:fixed;visibility:hidden;left:-99999px;top:0;margin:0;padding:0;border:0;box-sizing:content-box;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none";
+    document.body.append(lnMirror);
+  }
+  for (const p of ["fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "tabSize"]) lnMirror.style[p] = cs[p];
+  lnMirror.style.width = Math.max(10, w) + "px";
+  lnMirror._v = src.value;
+  const lines = src.value.split("\n");
+  lnMirror.textContent = "";
+  const frag = document.createDocumentFragment();
+  for (const l of lines) { const d = document.createElement("div"); d.textContent = l || "\u200b"; frag.append(d); }
+  lnMirror.append(frag);
+  const hs = [...lnMirror.children].map((d) => d.getBoundingClientRect().height);
+  lnMirror.textContent = "";
+  lnInner.style.paddingTop = cs.paddingTop;
+  lnInner.style.paddingBottom = cs.paddingBottom;
+  lnInner.style.lineHeight = cs.lineHeight;
+  lnInner.innerHTML = hs.map((h, i) => `<div style="height:${h}px">${i + 1}</div>`).join("");
+  syncLines();
+}
+function syncLines() { lnInner.style.transform = `translateY(${-src.scrollTop}px)`; }
+src.addEventListener("input", scheduleLines);
+src.addEventListener("scroll", syncLines, { passive: true });
+new ResizeObserver(scheduleLines).observe(src);
+
 function refreshViews() {
   clearTimeout(srcTimer);
   srcDirty = false;
@@ -2107,6 +2167,7 @@ function refreshViews() {
     src.scrollTop = 0;
   }
   if (mode === "split" || mode === "read") renderPreview(md);
+  scheduleLines();
   if (!outlinePop.hidden) renderOutline();
   if (findOpen()) runFind();
 }

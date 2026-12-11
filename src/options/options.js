@@ -421,6 +421,8 @@ function renderEditor() {
     <div class="cols"><div class="card">
       <label class="sw-row"><span class="tx">Spell check<small>Underlines misspelled words. Right-click a word for suggestions.</small></span>
         <span class="switch"><input type="checkbox" id="spell" ${prefs.spellcheck ? "checked" : ""}><i></i></span></label>
+      <label class="sw-row"><span class="tx">Line numbers in Markdown<small>A number beside every line in the Markdown and Split views. Wrapped lines keep their one number.</small></span>
+        <span class="switch"><input type="checkbox" id="lineNums" ${prefs.lineNumbers !== false ? "checked" : ""}><i></i></span></label>
       <label class="sw-row"><span class="tx">Show toolbar<small>The formatting toolbar above your text. Press <kbd>Alt</kbd> + <kbd>T</kbd> to hide or show it while writing.</small></span>
         <span class="switch"><input type="checkbox" id="tbShow" ${prefs.toolbarHidden ? "" : "checked"}><i></i></span></label>
       <label class="sw-row"><span class="tx">Pin toolbar<small>Pinned keeps the toolbar always visible. Unpinned slides it away while you type and brings it back when you move the pointer to the top. Shortcut: <kbd>Alt</kbd> + <kbd>P</kbd>.</small></span>
@@ -465,6 +467,7 @@ function renderEditor() {
       toast(`Auto-save after ${e.target.value} min`);
     });
   $("#spell").onchange = (e) => update({ spellcheck: e.target.checked });
+  $("#lineNums").onchange = (e) => update({ lineNumbers: e.target.checked });
   $("#auto").onchange = (e) => update({ autoFormat: e.target.checked });
   $("#smartPaste").onchange = (e) => update({ smartPaste: e.target.checked });
   $("#copyMarkdown").onchange = (e) => update({ copyMarkdown: e.target.checked });

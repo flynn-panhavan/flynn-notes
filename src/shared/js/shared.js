@@ -45,6 +45,7 @@ const DEFAULT_PREFS = {
   autoSaveMin: 2,            // minutes, for interval saving
   toolbarHidden: false,
   sidebarHidden: false,
+  lineNumbers: true,
   toolbarPinned: true,
   viewMode: 'rich',          // rich | source | split | read  (the last view you used)
   reader: {},                // Read mode: { size, lh, width, font } (see READER_DEFAULT in app.js)

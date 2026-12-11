@@ -199,6 +199,7 @@
     <div id="editor" contenteditable="true" spellcheck="true" data-placeholder="Start writing…" role="textbox" aria-multiline="true" aria-label="Note"></div>
 
     <div id="mdwrap">
+      <div id="lnGutter" aria-hidden="true"><div id="lnInner"></div></div>
       <textarea id="source" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Markdown source" placeholder="Write Markdown…"></textarea>
       <article id="preview" aria-label="Preview"></article>
     </div>
@@ -228,6 +229,7 @@
     <hr>
     <button data-m="tools"><i class="fa-solid fa-text-height"></i><span>Show toolbar</span><i class="fa-solid fa-check tick"></i></button>
     <button data-m="pintools"><i class="fa-solid fa-thumbtack"></i><span>Keep toolbar pinned</span><i class="fa-solid fa-check tick"></i></button>
+    <button data-m="lines"><i class="fa-solid fa-list-ol"></i><span>Line numbers (Markdown)</span><i class="fa-solid fa-check tick"></i></button>
     <button data-m="spell"><i class="fa-solid fa-spell-check"></i><span>Spell check</span><i class="fa-solid fa-check tick"></i></button>
     <hr>
     <button data-m="tab"><i class="fa-solid fa-up-right-and-down-left-from-center"></i><span>Open as full page</span></button>
