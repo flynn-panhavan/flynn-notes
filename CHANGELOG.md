@@ -2,6 +2,10 @@
 
 All notable changes to Flynn Notes, newest first. Paths in older entries are the ones used at that version (before 2.19.0 the extension sat in the project root).
 
+### 2.21.0
+
+- **Hide the sidebar.** On a wide panel or the full-page tab, the **double-arrow** button in the note header or **Alt + B** collapses the notes sidebar so the editor uses the full width. The same button (or Alt + B again) brings it back, and Search (Ctrl + K style shortcut) reopens it too. The choice is remembered. The note now uses the full width of the panel (it used to stop at 780 px) with a small side margin. The sidebar is also wider (360 px), and the import icon is now a labelled **Open file** button at the bottom (opens or imports `.md` / `.txt` files). In a narrow panel the sidebar is still a slide-over, as before. The shortcut can be changed in Settings.
+
 ### 2.20.0
 
 - **Two-way folder sync.** Saving already wrote every note to the chosen folder; now the folder is read back too. A `.md` or `.markdown` file you add, edit or delete outside Flynn (File Explorer, VS Code, Obsidian, a sync app) is picked up when Flynn opens, when the panel is focused or shown again, and every 15 seconds while it is visible. A new file becomes a note (a subfolder becomes a notebook, one level deep; hidden folders such as `.git` and `.obsidian` are skipped), an edited file updates its note, and a deleted file moves its note to the Trash, so nothing is ever erased by a read. Files are never rewritten just because they were read; a file only changes when you edit that note in Flynn.

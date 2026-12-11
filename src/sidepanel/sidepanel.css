@@ -3,7 +3,7 @@
 #pane { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--page, transparent); color: var(--page-ink, var(--ink)); }
 
 /* ---------- Notes drawer ---------- */
-#drawer { position: absolute; z-index: 6; inset: 0 auto 0 0; width: min(340px, 92%); display: flex; flex-direction: column; background: var(--surface); background-image: var(--bgimg); border-right: 1px solid var(--line); transform: translateX(-103%); transition: transform .2s cubic-bezier(.3, .7, .3, 1); }
+#drawer { position: absolute; z-index: 6; inset: 0 auto 0 0; width: min(380px, 92%); display: flex; flex-direction: column; background: var(--surface); background-image: var(--bgimg); border-right: 1px solid var(--line); transform: translateX(-103%); transition: transform .2s cubic-bezier(.3, .7, .3, 1); }
 #drawer.open { transform: none; box-shadow: var(--shadow); }
 #scrim { position: absolute; z-index: 5; inset: 0; background: var(--scrim); backdrop-filter: blur(1.5px); animation: fade .15s; }
 @keyframes fade { from { opacity: 0; } }
@@ -45,12 +45,17 @@
 
 /* Wide panel or full-page tab: keep the notes list next to the editor */
 @media (min-width: 720px) {
-  #drawer { position: static; transform: none; width: 310px; flex: none; box-shadow: none; transition: none; }
-  #menuBtn, #scrim { display: none !important; }
+  #drawer { position: static; transform: none; width: 360px; flex: none; box-shadow: none; transition: none; }
+  #scrim { display: none !important; }
+  /* One toggle (#menuBtn in the note header) hides and shows the sidebar; hidden = the editor uses the full width */
+  #app.sb-off #drawer { display: none; }
 }
+.brand { white-space: nowrap; }
+.d-foot { gap: 6px; }
+#importBtn > .sg-spinbtn-label { display: inline-flex; align-items: center; gap: 7px; }
 
-/* On wide panes the writing column is centered, like a document */
-#pane { --gutter: max(20px, calc((100% - 780px) / 2)); }
+/* The writing column uses the full pane width */
+#pane { --gutter: clamp(20px, 4vw, 72px); }  /* full width: the note uses the whole pane, with a small side margin */
 
 /* ---------- Header ---------- */
 #top { display: flex; align-items: center; gap: 2px; padding: 12px calc(var(--gutter) - 10px) 4px; }

@@ -7,7 +7,7 @@
 **A modern notepad that lives in Chrome's side panel, or opens as a full page.**
 Fast writing, notebooks, web clipping, and Markdown files saved to a folder you choose.
 
-![Version](https://img.shields.io/badge/version-2.20.0-C2603A)
+![Version](https://img.shields.io/badge/version-2.21.0-C2603A)
 ![Platform](https://img.shields.io/badge/platform-Chrome-4285F4?logo=googlechrome&logoColor=white)
 ![Manifest](https://img.shields.io/badge/Manifest-V3-34A853)
 ![Dependencies](https://img.shields.io/badge/runtime%20dependencies-0-success)
@@ -41,7 +41,7 @@ Flynn Notes is a Manifest V3 Chrome extension for quick, distraction-free note t
 
 | | |
 | --- | --- |
-| **Current version** | 2.20.0 |
+| **Current version** | 2.21.0 |
 | **Platform** | Google Chrome (Manifest V3) |
 | **Language** | Vanilla JavaScript, HTML, CSS |
 | **Build tooling** | None. The folder loads directly into Chrome. |

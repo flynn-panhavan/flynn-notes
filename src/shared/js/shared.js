@@ -44,6 +44,7 @@ const DEFAULT_PREFS = {
   autoSave: 'instant',       // instant | interval | manual
   autoSaveMin: 2,            // minutes, for interval saving
   toolbarHidden: false,
+  sidebarHidden: false,
   toolbarPinned: true,
   viewMode: 'rich',          // rich | source | split | read  (the last view you used)
   reader: {},                // Read mode: { size, lh, width, font } (see READER_DEFAULT in app.js)
@@ -154,6 +155,7 @@ const ACTIONS = [
   { id: 'cycleView', label: 'Switch view (Rich / Markdown / Split / Read)', group: 'View', keys: ['Ctrl+Alt+M'], global: true },
   { id: 'outline', label: 'Show outline', group: 'View', keys: ['Ctrl+Alt+O'], global: true },
   { id: 'toggleTools', label: 'Hide / show toolbar', group: 'Notes', keys: ['Alt+T'], global: true },
+  { id: 'toggleSidebar', label: 'Hide / show sidebar', group: 'View', keys: ['Alt+B'], global: true },
   { id: 'pinTools', label: 'Pin / unpin toolbar', group: 'Notes', keys: ['Alt+P'], global: true },
 ];
 const ACTION_MAP = Object.fromEntries(ACTIONS.map(a => [a.id, a]));

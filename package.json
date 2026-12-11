@@ -1,6 +1,6 @@
 {
   "name": "flynn-notes",
-  "version": "2.20.0",
+  "version": "2.21.0",
   "private": true,
   "description": "A modern notepad that lives in Chrome's side panel. Manifest V3, no runtime dependencies, no build step.",
   "scripts": {

@@ -12,6 +12,7 @@ const drawer = $("#drawer"),
 const fontSel = $("#fontSel"),
   sizeSel = $("#sizeSel");
 
+const WIDE = window.matchMedia("(min-width: 720px)");
 let notes = {},
   activeId = null,
   view = "all",
@@ -71,6 +72,7 @@ function setNum(el, v) {
 /* ---------- preferences ---------- */
 function applyPrefs() {
   applyPrefsToRoot(prefs);
+  paintSidebar();
   editor.spellcheck = prefs.spellcheck;
   titleEl.spellcheck = prefs.spellcheck;
   $('[data-cmd="spell"]').classList.toggle("on", prefs.spellcheck);
@@ -535,7 +537,28 @@ $("#purgeBtn").onclick = async () => {
 };
 
 /* ---------- drawer, search, folders ---------- */
+function paintSidebar() {
+  const off = !!prefs.sidebarHidden;
+  $("#app").classList.toggle("sb-off", off);
+  const k = keysFor(prefs, "toggleSidebar")[0];
+  const mb = $("#menuBtn"),
+    wide = WIDE.matches;
+  mb.title = !wide ? "All notes" : (off ? "Show sidebar" : "Hide sidebar") + (k ? ` (${k})` : "");
+  mb.setAttribute("aria-expanded", String(!off));
+  mb.querySelector("i").className = "fa-solid " + (!wide ? "fa-bars" : off ? "fa-angles-right" : "fa-angles-left");
+}
+function setSidebar(hidden) {
+  prefs = { ...prefs, sidebarHidden: hidden };
+  savePrefs(prefs);
+  paintSidebar();
+}
+function toggleSidebar() {
+  if (!WIDE.matches) return toggleDrawer(); /* narrow panel: the sidebar is already a slide-over */
+  setSidebar(!prefs.sidebarHidden);
+}
+WIDE.addEventListener("change", paintSidebar);
 const openDrawer = () => {
+  if (WIDE.matches && prefs.sidebarHidden) setSidebar(false);
   drawer.classList.add("open");
   scrim.hidden = false;
   renderList(true);
@@ -546,7 +569,7 @@ function closeDrawer() {
 }
 const toggleDrawer = () =>
   drawer.classList.contains("open") ? closeDrawer() : openDrawer();
-$("#menuBtn").onclick = toggleDrawer;
+$("#menuBtn").onclick = toggleSidebar;
 scrim.onclick = closeDrawer;
 $("#newBtn").onclick = newNote;
 searchEl.oninput = () => {
@@ -1382,6 +1405,7 @@ const ACT = {
   sizeUp: () => stepSize(1),
   sizeDown: () => stepSize(-1),
   toggleTools,
+  toggleSidebar,
   pinTools,
   importNotes: pickImport,
   pdf: printNote,
