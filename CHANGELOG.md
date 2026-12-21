@@ -2,6 +2,12 @@
 
 All notable changes to Flynn Notes, newest first. Paths in older entries are the ones used at that version (before 2.19.0 the extension sat in the project root).
 
+### 2.22.0
+
+- **New icon.** The toolbar/extension icon and the browser-tab icon are now the teal feather logo used inside the app (16, 32, 48 and 128 px), replacing the generic blue document icon. The side panel, settings and print pages declare it as their tab icon.
+
+- **Leave a code block.** Every code block now keeps an ordinary paragraph after it, so you can always type normal text below it. Press **Enter on an empty last line** (Enter twice), **Ctrl/Cmd + Enter**, or **Arrow Down** at the end of the block to step out. Enter inside the block still adds lines as before.
+
 ### 2.21.0
 
 - **Hide the sidebar.** On a wide panel or the full-page tab, the **double-arrow** button in the note header or **Alt + B** collapses the notes sidebar so the editor uses the full width. The same button (or Alt + B again) brings it back, and Search (Ctrl + K style shortcut) reopens it too. The choice is remembered. The note now uses the full width of the panel (it used to stop at 780 px) with a small side margin. The sidebar is also wider (360 px), and the import icon is now a labelled **Open file** button at the bottom (opens or imports `.md` / `.txt` files). In a narrow panel the sidebar is still a slide-over, as before. The shortcut can be changed in Settings.

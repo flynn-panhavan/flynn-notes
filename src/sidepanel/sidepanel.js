@@ -1217,6 +1217,71 @@ function insertRule() {
   touch();
   refreshTools();
 }
+/* ---- code block exit: keep a normal paragraph after every code block so the cursor can leave it ---- */
+function paraAfter(pre) {
+  let next = pre.nextElementSibling;
+  if (!next) {
+    next = document.createElement("p");
+    next.innerHTML = "<br>";
+    pre.after(next);
+  }
+  return next;
+}
+function ensureParaAfterCode() {
+  const last = editor.lastElementChild;
+  if (last && last.tagName === "PRE") paraAfter(last);
+}
+function trimPreEnd(pre) {
+  // drop the empty last line(s) the user typed to get out
+  for (;;) {
+    const n = pre.lastChild;
+    if (!n) break;
+    if (n.nodeType === 3 && /\n$|^$/.test(n.data)) {
+      n.data = n.data.replace(/\n+$/, "");
+      if (!n.data) { n.remove(); continue; }
+      break;
+    }
+    if (n.nodeType === 1 && n.tagName === "BR") { n.remove(); continue; }
+    break;
+  }
+  if (!pre.firstChild) pre.innerHTML = "<br>";
+}
+function exitCode(pre) {
+  trimPreEnd(pre);
+  const next = paraAfter(pre);
+  const r = document.createRange();
+  r.selectNodeContents(next);
+  r.collapse(true);
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(r);
+  touch();
+  refreshTools();
+}
+function rangeText(r) {
+  // text of a range with <br> counted as a line break (range.toString() ignores them)
+  const d = document.createElement("div");
+  d.append(r.cloneContents());
+  d.querySelectorAll("br").forEach((b) => b.replaceWith("\n"));
+  return d.textContent.replace(/[\u200b\ufeff]/g, "");
+}
+function caretAtPreEnd(pre) {
+  const sel = getSelection();
+  if (!sel.rangeCount || !sel.isCollapsed) return false;
+  const r = document.createRange();
+  r.selectNodeContents(pre);
+  r.setStart(sel.anchorNode, sel.anchorOffset);
+  // only the trailing placeholder <br> (or nothing) may follow the caret
+  return rangeText(r).replace(/\n$/, "") === "";
+}
+function caretAfterBlankLine(pre) {
+  const sel = getSelection();
+  const r = document.createRange();
+  r.selectNodeContents(pre);
+  r.setEnd(sel.anchorNode, sel.anchorOffset);
+  const t = rangeText(r);
+  return t === "" || t.endsWith("\n");
+}
 function block(tag) {
   if (tag === "hr") return insertRule();
   editor.focus();
@@ -1228,6 +1293,7 @@ function block(tag) {
     isHead = /^h[1-6]$/.test(target);
   document.execCommand("formatBlock", false, target);
   stripBlockSizing(selBlocks());
+  if (target === "pre") ensureParaAfterCode();
   if (wasHead && !isHead && document.queryCommandState("bold"))
     document.execCommand("bold");
   touch();
@@ -1891,6 +1957,7 @@ function tryAutoFormat(e) {
 
 editor.addEventListener("input", () => {
   fixTemp();
+  ensureParaAfterCode();
   touch();
 });
 editor.addEventListener("blur", (e) => {
@@ -1931,6 +1998,31 @@ editor.addEventListener("click", (e) => {
   }
 });
 editor.addEventListener("keydown", (e) => {
+  const codePre = closest("pre");
+  if (codePre && !e.isComposing) {
+    // Ctrl/Cmd+Enter, or Enter on an empty last line, or Arrow Down at the end: leave the code block
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      exitCode(codePre);
+      return;
+    }
+    if (e.key === "Enter" && !e.shiftKey && !e.altKey && caretAtPreEnd(codePre) && caretAfterBlankLine(codePre)) {
+      e.preventDefault();
+      exitCode(codePre);
+      return;
+    }
+    if (e.key === "ArrowDown" && !e.shiftKey && caretAtPreEnd(codePre)) {
+      e.preventDefault();
+      const next = paraAfter(codePre);
+      const r = document.createRange();
+      r.selectNodeContents(next);
+      r.collapse(true);
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      return;
+    }
+  }
   if (e.key === "Enter" && !e.shiftKey) {
     const prev = closest("li");
     setTimeout(() => {
