@@ -173,6 +173,13 @@ for (const [text, want] of PASTE_MD) add('paste markdown: ' + show(text), PASTE.
   const ebox = document.createElement('div'); ebox.innerHTML = evil.html;   // inert: nothing here runs
   add('paste markdown: script, javascript: links and event handlers never get through (they stay as harmless text)', !ebox.querySelector('script,img,iframe') && ![...ebox.querySelectorAll('*')].some(e => [...e.attributes].some(a => /^on/i.test(a.name) || /javascript:/i.test(a.value))), evil.html);
 }
+{ // HTML from a JSON backup or cloud sync is cleaned, and normal formatting is left exactly as it was
+  const bad = '<p onclick="x()">a</p><iframe src="https://x.com"></iframe><form action="https://x.com"><input></form><svg onload="x()"></svg><a href=" java\tscript:x()">l</a><a href="data:text/html,x">d</a><div style="position:fixed;z-index:999;background:url(https://x.com/p);color:red">o</div>';
+  const got = MD.cleanNoteHtml(bad);
+  add('clean note html: hostile parts are removed', !/iframe|<form|<input|<svg|onclick|script:|data:|[";] ?position:|z-index|url\(/i.test(got) && /color:\s*red/.test(got), got);
+  const keep = '<h2>T</h2><p><b>b</b> <i>i</i> <u>u</u> <span style="color: rgb(1, 2, 3); font-size: 20px;">c</span> <font color="#ff0000">f</font></p><ul class="check"><li class="done">x</li></ul><pre data-lang="js">let a;</pre><p class="clip-start" contenteditable="false"><a href="https://x.y">s</a></p><img src="data:image/png;base64,AAAA"><table><tbody><tr><td colspan="2">t</td></tr></tbody></table>';
+  add('clean note html: normal formatting is unchanged', MD.cleanNoteHtml(keep) === keep, MD.cleanNoteHtml(keep));
+}
 {
   const a = PASTE.mdLink('a[b]', 'https://x.com/a_(b) c'), h = MD.toHtml(a), el = document.createElement('div');
   el.innerHTML = h;

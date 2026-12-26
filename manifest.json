@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Flynn Notes",
-  "version": "2.22.0",
+  "version": "2.29.0",
   "description": "A modern notepad that lives in your browser's right-side panel. Fast writing, two-way folder sync, your fonts, your shortcuts.",
   "permissions": [
     "storage",
@@ -11,6 +11,9 @@
     "activeTab",
     "scripting"
   ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'self' data: blob: https://*.googleapis.com https://*.firebaseio.com https://*.firebasedatabase.app"
+  },
   "action": {
     "default_title": "Open Flynn Notes",
     "default_icon": {

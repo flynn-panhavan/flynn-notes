@@ -310,9 +310,6 @@ kbd {
   background: var(--grad-soft);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent);
 }
-#tools select {
-  border-radius: 11px;
-}
 :is(#editor, #preview) blockquote {
   border-radius: 0 12px 12px 0;
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 9%, transparent), transparent 85%);
@@ -412,27 +409,6 @@ footer {
 }
 [data-theme="anime"] #cats button.on {
   background: color-mix(in srgb, var(--accent) 15%, rgba(10, 6, 30, 0.5));
-}
-.nb-head span {
-  letter-spacing: 0.14em;
-  font-weight: 700;
-}
-#nbs button {
-  border-radius: 11px;
-  transition:
-    background 0.2s ease,
-    transform 0.25s var(--ease-spring);
-}
-#nbs button:hover {
-  transform: translateX(3px);
-}
-#nbs button.on {
-  background: var(--grad-soft);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
-}
-#nbs em {
-  font-style: normal;
-  border-radius: 999px;
 }
 
 /* note cards */

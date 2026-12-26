@@ -1,0 +1,66 @@
+/* Flynn Notes – every dropdown is the Soft Glass .sg-select; this file only sizes it for each place. */
+.sg-select.sm > .sg-select-btn { min-height: 32px; height: 32px; font-size: 13px; padding: 0 30px 0 10px; gap: 6px; }
+.sg-select::after { right: 11px; }
+.sg-select-list { font-size: 13px; padding: 5px; }
+.sg-select-list .sg-opt { min-height: 32px; padding: 5px 9px; }
+
+/* formatting toolbar (these also undo the generic "#tools button" look) */
+#tools .sg-select > button.sg-select-btn { display: flex; width: 100%; min-width: 0; height: 32px; padding: 0 28px 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500; text-align: left; }
+#tools .sg-select > button.sg-select-btn:hover { border-color: var(--muted); }
+#tools .sg-select > button.sg-select-btn:focus-visible, #tools .sg-select[data-open] > button.sg-select-btn { border-color: var(--accent); box-shadow: var(--ring); }
+#tools .dd-font { flex: 1 1 0; width: 0; max-width: 240px; }
+#tools .dd-size { flex: none; width: 66px; font-variant-numeric: tabular-nums; }
+@media (min-width: 720px) { #tools .dd-font { flex: 0 1 190px; width: 190px; } }
+
+/* reader settings popup */
+#readPop .dd-reader { width: 170px; }
+
+/* code block header: quiet until pointed at */
+.ch .dd-lang { margin-right: auto; min-width: 0; max-width: 45%; }
+.ch .dd-lang > .sg-select-btn { min-height: 28px; height: 28px; padding: 0 26px 0 8px; border-color: transparent; background: transparent; box-shadow: none; font-family: var(--mono); }
+.ch .dd-lang > .sg-select-btn:hover:not(:disabled) { background: var(--accent-soft); border-color: transparent; }
+.ch .dd-lang > .sg-select-btn:disabled { opacity: 1; }
+.ch .dd-lang:has(select:disabled)::after { display: none; }
+
+/* settings and print */
+.sg-select.dd-minutes { flex: none; width: 150px; }
+.sg-select.dd-margin { width: 120px; }
+
+/* the print page is paper: its list stays light even when the system is dark */
+html:has(#sheet) { color-scheme: light; }
+
+/* pop-up menus (more, right-click, notebook, colour, outline, reader): same surface and rows as the dropdown list.
+   ":root #id" outranks the older per-skin menu rules. */
+:root #menu, :root #ctxMenu, :root #nbPop, :root #colorPop, :root #outlinePop, :root #readPop {
+  border: 1px solid var(--glass-border); border-radius: 14px; color: var(--text);
+  background: color-mix(in srgb, var(--surface) 96%, transparent); box-shadow: var(--shadow-lg), var(--bevel);
+  transform-origin: top center; animation: sg-drop .22s var(--spring);
+}
+:root #menu button, :root #ctxMenu button, :root #nbPop button {
+  min-height: 34px; gap: 10px; padding: 6px 10px; border-radius: 10px; color: var(--text); font-size: 13px; font-weight: 500;
+}
+:root #menu button + button, :root #ctxMenu button + button, :root #nbPop button + button { margin-top: 2px; }
+:root #menu button:hover, :root #ctxMenu button:hover, :root #nbPop button:hover,
+:root #menu button:focus-visible, :root #ctxMenu button:focus-visible, :root #nbPop button:focus-visible { background: var(--hover); outline: 0; }
+:root #menu button:focus-visible, :root #ctxMenu button:focus-visible, :root #nbPop button:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+:root #menu button i:first-child, :root #ctxMenu button i:first-child, :root #nbPop button i:first-child { flex: none; width: 20px; font-size: 14px; color: var(--muted); }
+:root #menu hr, :root #ctxMenu hr, :root #nbPop hr { height: 1px; margin: 6px 4px; border: 0; background: var(--border); }
+:root #menu .tick, :root #nbPop .tick { font-size: 12px; color: var(--accent-text); }
+
+/* the chosen notebook looks like the chosen dropdown option */
+:root #nbPop button:has(.tick) { background: var(--accent-soft); color: var(--accent-text); font-weight: 700; }
+:root #nbPop button:has(.tick) i { color: var(--accent-text); }
+
+/* destructive items */
+:root #ctxMenu button.danger, :root #ctxMenu button.danger i:first-child,
+:root #menu button[data-m="trash"], :root #menu button[data-m="trash"] i:first-child { color: var(--danger); }
+:root #ctxMenu button.danger:hover, :root #menu button[data-m="trash"]:hover { background: var(--danger-soft); }
+
+/* colour picker: round swatches with a clear ring on hover and focus */
+:root #colorPop button:not(.none) { border-radius: 50%; transition: transform .12s var(--spring), box-shadow .12s; }
+:root #colorPop button:not(.none):hover, :root #colorPop button:not(.none):focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+:root #colorPop button.none { border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--text); }
+:root #colorPop button.none:hover { background: var(--hover); }
+
+/* wide enough for "Move to notebook…" */
+:root #ctxMenu { min-width: 228px; }

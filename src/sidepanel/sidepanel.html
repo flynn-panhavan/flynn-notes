@@ -19,6 +19,8 @@
   <link rel="stylesheet" href="../shared/css/premium.css">
   <link rel="stylesheet" href="../shared/css/polish.css">
   <link rel="stylesheet" href="../theme/skin-stitch-app.css">
+  <link rel="stylesheet" href="../shared/css/dropdown.css">
+  <link rel="stylesheet" href="notebooks.css">
   <script src="../theme/soft-glass/soft-glass.js" defer></script>
   <script src="../theme/sg-sync.js" defer></script>
 </head>
@@ -37,15 +39,15 @@
       <input id="search" type="search" placeholder="Search titles and content" autocomplete="off"></label>
     <nav id="cats" aria-label="Folders"></nav>
 
-    <div class="nb-head" title="Show or hide notebooks">
-      <span>NOTEBOOKS</span>
-      <button id="nbAdd" class="ib" title="New notebook"><i class="fa-solid fa-folder-plus"></i></button>
-    </div>
-    <div id="nbs"></div>
-    <div id="nbBar" hidden>
-      <i class="fa-solid fa-book-open"></i><b id="nbName"></b>
-      <button id="nbRename" class="ib" title="Rename notebook"><i class="fa-solid fa-pen"></i></button>
-      <button id="nbDelete" class="ib" title="Delete notebook"><i class="fa-solid fa-trash-can"></i></button>
+    <div class="nb-switch">
+      <button id="nbBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="nbPanel" title="Switch notebook">
+        <i class="fa-solid fa-book" aria-hidden="true"></i><span id="nbLabel">All notebooks</span><em id="nbCount"></em><i class="fa-solid fa-chevron-down nb-chev" aria-hidden="true"></i>
+      </button>
+      <div id="nbPanel" role="dialog" aria-label="Notebooks" hidden>
+        <input id="nbFind" type="search" placeholder="Find a notebook" autocomplete="off" spellcheck="false" aria-label="Find a notebook">
+        <div id="nbs"></div>
+        <button id="nbAdd" type="button"><i class="fa-solid fa-plus" aria-hidden="true"></i><span>New notebook…</span></button>
+      </div>
     </div>
 
     <ul id="list"></ul>
@@ -116,8 +118,8 @@
 
     <div id="tools" role="toolbar" aria-label="Formatting">
       <div class="grp">
-        <select id="fontSel" title="Font"></select>
-        <select id="sizeSel" title="Font size"></select>
+        <div class="sg-select sm dd-font"><select id="fontSel" title="Font" aria-label="Font"></select></div>
+        <div class="sg-select sm dd-size"><select id="sizeSel" title="Font size" aria-label="Font size"></select></div>
         <button data-cmd="sizeDown" class="t step dec" title="Smaller text" aria-label="Smaller text">A−</button>
         <button data-cmd="sizeUp" class="t step inc" title="Larger text" aria-label="Larger text">A+</button>
       </div>
@@ -241,7 +243,7 @@
     <div class="rp-row"><span>Text size</span><div class="rp-step"><button data-rd="size-" aria-label="Smaller">A−</button><b id="rdSize">17</b><button data-rd="size+" aria-label="Larger">A+</button></div></div>
     <div class="rp-row"><span>Line spacing</span><div class="sg-seg" data-rd-group="lh"><button data-lh="1.55">Tight</button><button data-lh="1.8">Normal</button><button data-lh="2.05">Airy</button></div></div>
     <div class="rp-row"><span>Width</span><div class="sg-seg" data-rd-group="width"><button data-width="560">Narrow</button><button data-width="720">Medium</button><button data-width="980">Wide</button></div></div>
-    <div class="rp-row"><span>Font</span><select id="rdFont" aria-label="Reader font"></select></div>
+    <div class="rp-row"><span>Font</span><div class="sg-select sm dd-reader"><select id="rdFont" aria-label="Reader font"></select></div></div>
   </div>
   <div id="colorPop" class="pop" hidden></div>
   <div id="nbPop" class="pop" hidden></div>
@@ -255,6 +257,7 @@
 <script src="paste.js"></script>
 <script src="../shared/js/shared.js"></script>
 <script src="sidepanel.js"></script>
+<script src="../shared/js/cloud.js"></script>
 <script src="../theme/spotlight.js" defer></script>
 </body>
 </html>

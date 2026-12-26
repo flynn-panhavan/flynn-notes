@@ -2,6 +2,46 @@
 
 All notable changes to Flynn Notes, newest first. Paths in older entries are the ones used at that version (before 2.19.0 the extension sat in the project root).
 
+### 2.29.0
+- Notebooks: the sidebar list is now one switcher row that opens a searchable list, so notes get the space. Notebooks can be pinned to the top, and each has a menu to rename, pin or delete.
+
+### 2.28.0
+- Safety: notes coming from a JSON backup or cloud sync are cleaned before they are shown, edited or printed, and imported IDs are checked. Extension pages can no longer submit forms elsewhere or embed frames.
+
+### 2.27.0
+- Pop-up menus (more menu, right-click menu, notebook list, colour picker, outline and reader settings) now match the dropdowns. Trash is shown in red and the current notebook is highlighted.
+
+### 2.26.0
+- Every dropdown (font, font size, code language, reader font, auto-save interval, print margins) now uses the Soft Glass list: rounded floating menu, tick on the current choice, keyboard and type-ahead support.
+
+### 2.25.1
+
+- Balanced Cloud sync layout with no empty column.
+
+### 2.25.0
+
+- Storage page: summary numbers and a full-width Cloud sync layout.
+- New Database usage card: data size, note and notebook counts, share of the free 1 GB and largest notes.
+
+### 2.24.1
+
+- Cleaner Cloud sync card: detail rows, security section and database rules panel.
+- Fixed: the Security block was pushed to the middle of the card.
+
+### 2.24.0
+
+- Redesigned Cloud sync card with status, last sync time and a security check.
+- Network access limited to Google and Firebase addresses; stricter cleaning of synced links; disconnect asks to confirm.
+
+### 2.23.1
+
+- Cloud sync card shows your UID, database address and the matching rules when access is denied.
+- Fixed: two syncs in the same millisecond could hide a change from another device.
+
+### 2.23.0
+
+- **Cloud sync (optional).** Settings → Storage: connect your own Firebase Realtime Database. Off until you connect.
+
 ### 2.22.0
 
 - **New icon.** The toolbar/extension icon and the browser-tab icon are now the teal feather logo used inside the app (16, 32, 48 and 128 px), replacing the generic blue document icon. The side panel, settings and print pages declare it as their tab icon.

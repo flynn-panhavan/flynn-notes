@@ -50,7 +50,6 @@
 [data-skin="stitch"] #tools button { border-radius: var(--radius-btn); }
 [data-skin="stitch"] #tools button:hover { transform: none; }
 [data-skin="stitch"] #tools button.on { background: var(--accent-soft); box-shadow: none; color: var(--accent-text); }
-[data-skin="stitch"] #tools select { border-radius: var(--radius-sm); }
 
 /* ---------- menus and pickers: solid shell, neutral border ---------- */
 [data-skin="stitch"] .pop, [data-skin="stitch"] #menu, [data-skin="stitch"] #nbPop,

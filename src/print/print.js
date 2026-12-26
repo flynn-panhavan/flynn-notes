@@ -13,7 +13,7 @@ const $ = (s, r = document) => r.querySelector(s);
   document.title = titleOf(got);
   $('#docTitle').textContent = titleOf(got);
   $('#docMeta').textContent = 'Edited ' + new Date(got.modified).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-  $('#doc').innerHTML = got.html || '';
+  $('#doc').innerHTML = MD.cleanNoteHtml(got.html);
   // links open in a new tab, safely
   $('#doc').querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
 

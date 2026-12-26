@@ -442,7 +442,7 @@ function loadActive() {
     d = null;
   }
   titleEl.value = d ? d.title : n.title || "";
-  editor.innerHTML = d ? d.html : n.html || "";
+  editor.innerHTML = MD.cleanNoteHtml(d ? d.html : n.html);
   cleanColors();
   syncMarkers();
   dirty = !!d && !n.trashed;
@@ -587,25 +587,78 @@ $("#cats").onclick = (e) => {
 
 /* ---------- notebooks (spaces for notes) ---------- */
 const nbList = () =>
-  Object.values(NOTEBOOKS).sort((a, b) => a.name.localeCompare(b.name));
+  Object.values(NOTEBOOKS).sort(
+    (a, b) => !!b.pinned - !!a.pinned || a.name.localeCompare(b.name),
+  );
 const curNb = () =>
   view.startsWith("nb:") ? NOTEBOOKS[view.slice(3)] || null : null;
+const nbBtn = $("#nbBtn"),
+  nbPanel = $("#nbPanel"),
+  nbFind = $("#nbFind");
 function renderNotebooks() {
-  const counts = {};
-  for (const n of Object.values(notes))
-    if (n.nb && !n.trashed && !n.archived)
-      counts[n.nb] = (counts[n.nb] || 0) + 1;
-  $("#nbs").innerHTML =
-    nbList()
-      .map((b) => {
-        const on = view === "nb:" + b.id;
-        return `<button data-nb="${b.id}" class="${on ? "on" : ""}" title="${mdEsc(b.name)}"><i class="fa-solid ${on ? "fa-book-open" : "fa-book"}"></i><span>${mdEsc(b.name)}</span><em>${counts[b.id] || 0}</em></button>`;
-      })
-      .join("") ||
-    '<p class="nb-empty">No notebooks yet. Use the folder button to create one.</p>';
   const b = curNb();
-  $("#nbBar").hidden = !b;
-  if (b) $("#nbName").textContent = b.name;
+  const counts = {};
+  let total = 0;
+  for (const n of Object.values(notes))
+    if (!n.trashed && !n.archived) {
+      total++;
+      if (n.nb) counts[n.nb] = (counts[n.nb] || 0) + 1;
+    }
+  $("#nbLabel").textContent = b ? b.name : "All notebooks";
+  $("#nbCount").textContent = b ? counts[b.id] || 0 : total;
+  nbBtn.classList.toggle("on", !!b);
+  if (nbPanel.hidden) return;
+
+  const q = nbFind.value.trim().toLowerCase();
+  const row = (id, name, icon, count, more) =>
+    `<div class="nb-row${(b?.id || "") === id ? " on" : ""}"><button type="button" class="nb-go" data-nb="${id}" title="${mdEsc(name)}"><i class="fa-solid ${icon}" aria-hidden="true"></i><span>${mdEsc(name)}</span><em>${count}</em></button>${more ? `<button type="button" class="nb-more" data-more="${id}" title="Notebook options" aria-label="Options for ${mdEsc(name)}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>` : '<span class="nb-more"></span>'}</div>`;
+  const list = nbList().filter((x) => x.name.toLowerCase().includes(q));
+  const pinned = list.filter((x) => x.pinned),
+    rest = list.filter((x) => !x.pinned);
+  const rows = (arr) =>
+    arr
+      .map((x) => row(x.id, x.name, x.pinned ? "fa-thumbtack" : "fa-book", counts[x.id] || 0, true))
+      .join("");
+  const box = $("#nbs"),
+    top = box.scrollTop;
+  box.innerHTML =
+    (q ? "" : row("", "All notebooks", "fa-layer-group", total, false)) +
+    (pinned.length ? `<p class="nb-cap">Pinned</p>${rows(pinned)}` : "") +
+    (pinned.length && rest.length ? '<p class="nb-cap">Others</p>' : "") +
+    rows(rest) +
+    (list.length ? "" : `<p class="nb-empty">${q ? "No notebook matches." : "No notebooks yet."}</p>`);
+  box.scrollTop = top;
+}
+function toggleNbPanel(open = nbPanel.hidden) {
+  nbPanel.hidden = !open;
+  nbBtn.setAttribute("aria-expanded", String(open));
+  if (!open) return;
+  nbFind.value = "";
+  renderNotebooks();
+  $("#nbs .nb-row.on")?.scrollIntoView({ block: "nearest" });
+  nbFind.focus();
+}
+function openNotebook(id) {
+  view = id ? "nb:" + id : "all";
+  toggleNbPanel(false);
+  renderList(true);
+  nbBtn.focus();
+}
+async function toggleNotebookPin(b) {
+  if (b.pinned) delete b.pinned;
+  else b.pinned = true;
+  await chrome.storage.local.set({ ["nb:" + b.id]: b });
+  renderNotebooks();
+}
+function notebookMenu(e, b) {
+  showCtxMenu(e, [
+    { act: "rename", icon: "fa-pen", label: "<span>Rename notebook</span>" },
+    { act: "nbpin", icon: "fa-thumbtack", label: `<span>${b.pinned ? "Unpin" : "Pin to top"}</span>` },
+    "hr",
+    { act: "delete", icon: "fa-trash-can", label: "<span>Delete notebook</span>", danger: true },
+  ]);
+  ctxMenu.dataset.id = b.id;
+  ctxMenu.dataset.nb = "1";
 }
 async function createNotebook(name) {
   name = (name || "").trim().slice(0, 60);
@@ -629,8 +682,7 @@ async function promptNotebook() {
   }
   return b;
 }
-async function renameNotebook() {
-  const b = curNb();
+async function renameNotebook(b) {
   if (!b) return;
   const name = (prompt("Rename notebook", b.name) || "").trim().slice(0, 60);
   if (!name || name === b.name) return;
@@ -651,8 +703,7 @@ async function renameNotebook() {
   updateMeta();
   toast("Notebook renamed");
 }
-async function deleteNotebook() {
-  const b = curNb();
+async function deleteNotebook(b) {
   if (!b) return;
   const mine = Object.values(notes).filter((n) => n.nb === b.id);
   if (!(await confirmDeleteNotebook(b.name, mine.length))) return;
@@ -664,21 +715,53 @@ async function deleteNotebook() {
     await saveNote(n);
   }
   await FS.removeNotebookDir(FS.dirName(b));
-  view = "all";
+  if (view === "nb:" + b.id) view = "all";
   renderList(true);
   updateMeta();
   toast("Notebook deleted");
 }
+nbBtn.onclick = () => toggleNbPanel();
 $("#nbs").onclick = (e) => {
-  const b = e.target.closest("[data-nb]");
-  if (b) {
-    view = "nb:" + b.dataset.nb;
-    renderList(true);
+  e.stopPropagation(); // the list is redrawn, so the outside-click check below would not find the target
+  menu.hidden = ctxMenu.hidden = true;
+  const more = e.target.closest("[data-more]");
+  if (more) {
+    const r = more.getBoundingClientRect();
+    return notebookMenu(
+      { preventDefault() {}, stopPropagation() {}, clientX: r.left, clientY: r.bottom + 4 },
+      NOTEBOOKS[more.dataset.more],
+    );
   }
+  const go = e.target.closest("[data-nb]");
+  if (go) openNotebook(go.dataset.nb);
 };
-$("#nbAdd").onclick = promptNotebook;
-$("#nbRename").onclick = renameNotebook;
-$("#nbDelete").onclick = deleteNotebook;
+$("#nbAdd").onclick = () => {
+  toggleNbPanel(false);
+  promptNotebook();
+};
+nbFind.addEventListener("input", renderNotebooks);
+nbPanel.addEventListener("keydown", (e) => {
+  const items = [...nbPanel.querySelectorAll(".nb-go, #nbAdd")];
+  const i = items.indexOf(document.activeElement);
+  if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation(); // close only this list, not the sidebar
+    ctxMenu.hidden = true;
+    toggleNbPanel(false);
+    nbBtn.focus();
+  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const next = e.key === "ArrowDown" ? i + 1 : i - 1;
+    (next < 0 ? nbFind : items[Math.min(next, items.length - 1)])?.focus();
+  } else if (e.key === "Enter" && e.target === nbFind) {
+    e.preventDefault();
+    const first = $("#nbs .nb-go");
+    if (first) openNotebook(first.dataset.nb);
+  }
+});
+document.addEventListener("click", (e) => {
+  if (!nbPanel.hidden && !e.target.closest(".nb-switch")) toggleNbPanel(false);
+});
 const nbPop = $("#nbPop");
 
 /* ---------- "Move to notebook" popover ---------- */
@@ -982,30 +1065,10 @@ ctxMenu.onclick = async (e) => {
     openNbPop(ctxRect.left, ctxRect.top, id);
     return;
   }
+  if (act === "nbpin") return toggleNotebookPin(NOTEBOOKS[id]);
   if (act === "rename") {
     if (isNb) {
-      const b = NOTEBOOKS[id];
-      const name = (prompt("Rename notebook", b.name) || "")
-        .trim()
-        .slice(0, 60);
-      if (!name || name === b.name) return;
-      if (
-        nbList().some(
-          (x) => x.id !== b.id && x.name.toLowerCase() === name.toLowerCase(),
-        )
-      )
-        return toast("A notebook with that name already exists");
-      await flush();
-      const oldDir = FS.dirName(b);
-      b.name = name;
-      await chrome.storage.local.set({ ["nb:" + b.id]: b });
-      await FS.ensureNotebook(b);
-      for (const n of Object.values(notes))
-        if (n.nb === b.id) await saveNote(n);
-      if (FS.dirName(b) !== oldDir) await FS.removeNotebookDir(oldDir);
-      renderList();
-      updateMeta();
-      toast("Notebook renamed");
+      await renameNotebook(NOTEBOOKS[id]);
     } else {
       const n = notes[id];
       const name = (prompt("Rename note", titleOf(n)) || "").trim();
@@ -1020,21 +1083,7 @@ ctxMenu.onclick = async (e) => {
   }
   if (act === "delete") {
     if (isNb) {
-      await flush();
-      const b = NOTEBOOKS[id];
-      const mine = Object.values(notes).filter((n) => n.nb === b.id);
-      if (!(await confirmDeleteNotebook(b.name, mine.length))) return;
-      delete NOTEBOOKS[b.id];
-      await chrome.storage.local.remove("nb:" + b.id);
-      for (const n of mine) {
-        delete n.nb;
-        await saveNote(n);
-      }
-      await FS.removeNotebookDir(FS.dirName(b));
-      if (view === "nb:" + b.id) view = "all";
-      renderList(true);
-      updateMeta();
-      toast("Notebook deleted");
+      await deleteNotebook(NOTEBOOKS[id]);
     } else {
       const n = notes[id];
       if (n.trashed) {
@@ -1119,21 +1168,8 @@ function setupContextMenus() {
   };
   $("#nbs").oncontextmenu = (e) => {
     const btn = e.target.closest("[data-nb]");
-    if (!btn) return;
-    const b = NOTEBOOKS[btn.dataset.nb];
-    if (!b) return;
-    const items = [
-      { act: "rename", icon: "fa-pen", label: "<span>Rename notebook</span>" },
-      {
-        act: "delete",
-        icon: "fa-trash-can",
-        label: "<span>Delete notebook</span>",
-        danger: true,
-      },
-    ];
-    ctxMenu.dataset.id = b.id;
-    ctxMenu.dataset.nb = "1";
-    showCtxMenu(e, items);
+    const b = btn && NOTEBOOKS[btn.dataset.nb];
+    if (b) notebookMenu(e, b);
   };
 }
 
@@ -1519,7 +1555,7 @@ const ACT = {
   settings: openSettings,
 };
 $("#tools").addEventListener("mousedown", (e) => {
-  if (!e.target.closest("select")) e.preventDefault();
+  if (!e.target.closest(".sg-select")) e.preventDefault();
   else captureRange();
 });
 $("#tools").addEventListener("focusin", captureRange);
@@ -1814,7 +1850,7 @@ function makeHead(pre) {
   h.className = "ch";
   h.innerHTML =
     '<svg class="ch-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M5 4.5 1.5 8 5 11.5M11 4.5 14.5 8 11 11.5M9.2 3 6.8 13" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
-    '<select class="ch-lang" aria-label="Code language"></select>' +
+    '<div class="sg-select sm dd-lang"><select class="ch-lang" aria-label="Code language"></select></div>' +
     '<button type="button" class="ch-btn ch-copy"><i class="fa-regular fa-copy"></i><span>Copy</span></button>' +
     '<button type="button" class="ch-btn ch-dl"><i class="fa-solid fa-download"></i><span>Download</span></button>';
   const sel = h.querySelector("select");
@@ -1825,7 +1861,7 @@ function makeHead(pre) {
     touch();
   };
   h.addEventListener("mousedown", (e) => {
-    if (!e.target.closest("select")) e.preventDefault(); // keep the caret in the note
+    if (!e.target.closest(".sg-select")) e.preventDefault(); // keep the caret in the note
   });
   h.querySelector(".ch-copy").onclick = async (e) => {
     const b = e.currentTarget, label = b.querySelector("span");
@@ -2140,14 +2176,6 @@ $("#actbar").addEventListener("mousedown", (e) => e.preventDefault());
 $("#undoBtn").onclick = () => ex("undo");
 $("#redoBtn").onclick = () => ex("redo");
 $("#saveBtn").onclick = saveNow;
-
-const nbHeader = $(".nb-head");
-const nbsEl = $("#nbs");
-nbHeader.addEventListener("click", (e) => {
-  if (e.target.closest("#nbAdd")) return;
-  nbsEl.classList.toggle("collapsed");
-  nbHeader.classList.toggle("closed");
-});
 
 /* ---------- Markdown views: Rich · Markdown · Split · Read ----------
    The note is still stored as HTML (editor.innerHTML). The Markdown text is a view of it:
@@ -2780,7 +2808,7 @@ readPop.addEventListener("click", (e) => {
 $("#rdFont").onchange = (e) => setReader({ font: e.target.value });
 document.addEventListener("click", (e) => {
   if (!outlinePop.hidden && !outlinePop.contains(e.target)) toggleOutline(false);
-  if (!readPop.hidden && !readPop.contains(e.target)) readPop.hidden = true;
+  if (!readPop.hidden && !readPop.contains(e.target) && !e.target.closest(".sg-select-list")) readPop.hidden = true;
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { toggleOutline(false); readPop.hidden = true; }

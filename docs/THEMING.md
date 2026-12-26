@@ -11,3 +11,7 @@ Flynn Notes follows the Soft Glass design system (the kit in `src/theme/soft-gla
 - To add an accent, copy any accent block in `src/theme/soft-glass/soft-glass.css` and its `data-accent-preview` copy in `theme.css` **and** in `skin-stitch.css` (Stitch, including its `data-accent-preview` block) and change the values.
 - Anime Night keeps its own palette in `premium.css`. It ignores the skin and accent, and `shared.js` removes `data-skin` while it is active.
 - The print sheet is always Ember and light, and never writes the saved look.
+
+## Dropdowns
+
+Wrap each `<select>` in `<div class="sg-select">`; size it in `src/shared/css/dropdown.css`. The dropdown code in `theme/soft-glass/soft-glass.js` has three local fixes (skips `hidden` options, Escape closes only the list, keeps the `title` tooltip). Re-apply them if the kit is copied in again.

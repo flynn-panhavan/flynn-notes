@@ -439,7 +439,7 @@ function renderEditor() {
     <div class="card"><div class="card-h"><h3>Saving</h3><span class="muted">When changes are kept</span></div>
       <div class="sg-glide" id="asSeg">${AS_MODES.map(([k, l]) => `<button data-as="${k}" class="${mode === k ? "active" : ""}">${l}</button>`).join("")}</div>
       <div class="sg-collapse ${mode === "interval" ? "open settled" : ""}" id="asMinCol"><div class="sg-collapse-inner"><div class="sw-row" id="asMinRow" style="margin-top:14px"><span class="tx">Save after<small>Minutes of writing before a note is saved automatically.</small></span>
-        <select id="asMin" class="fld">${[1, 2, 3, 5, 10, 15, 30, 60].map((m) => `<option value="${m}" ${m === min ? "selected" : ""}>${m} ${m === 1 ? "minute" : "minutes"}</option>`).join("")}</select></div></div></div>
+        <div class="sg-select dd-minutes"><select id="asMin" aria-label="Save after">${[1, 2, 3, 5, 10, 15, 30, 60].map((m) => `<option value="${m}" ${m === min ? "selected" : ""}>${m} ${m === 1 ? "minute" : "minutes"}</option>`).join("")}</select></div></div></div></div>
       <p class="muted" id="asHint" style="margin-top:14px">${asHint(mode, min)}</p></div>
     <div class="card"><div class="card-h"><h3>Auto-format cheat sheet</h3><span class="muted">Type, then press Space</span></div>
       <div class="cheat">
@@ -592,8 +592,8 @@ document.addEventListener(
 
 /* storage */
 function renderStorage() {
-  const n = Object.keys(notes).length,
-    st = FS.state;
+  queueMicrotask(() => window.cloudCard?.()); // after the section is drawn
+  const st = FS.state;
   const pill =
     st === "ready"
       ? `<span class="status-pill ok"><i class="fa-solid fa-circle-check"></i> ${prefs.folderSync === false ? "Saving to" : "Syncing with"} “${esc(FS.dir.name)}”</span>`
@@ -610,7 +610,9 @@ function renderStorage() {
       "Notes are always kept inside Chrome. Pick a folder to also keep a Markdown copy of every note on your computer, and to read changes made to those files back into Flynn.",
     ) +
     `
-    <div class="cols even">
+    <div class="st-stats">${[["notes", "fa-note-sticky", "Notes"], ["books", "fa-book", "Notebooks"], ["trash", "fa-trash-can", "In Trash"], ["size", "fa-hard-drive", "Used in this browser"]]
+      .map(([k, i, t]) => `<div class="card"><i class="fa-solid ${i}" aria-hidden="true"></i><span><b data-st="${k}">–</b><small>${t}</small></span></div>`).join("")}</div>
+    <div class="cols even st-cols">
     <div class="card"><div class="card-h"><h3>Save folder</h3></div><div class="row" style="margin-bottom:16px">${pill}</div>
       <p class="muted" style="margin-bottom:20px">Each note becomes <kbd>Title.md</kbd> and notes in a notebook go into a subfolder with the notebook’s name. Chrome shows only the folder’s name, never its full path, and may ask you to re-approve access after a restart.</p>
       <label class="sw-row" style="margin-bottom:16px"><span class="tx">Two-way sync<small>Reads the folder back into Flynn when it opens and every few seconds while it is open. A <kbd>.md</kbd> file you add becomes a note (a subfolder becomes a notebook), a file you edit updates its note, and a file you delete moves its note to the Trash.</small></span>
@@ -621,12 +623,13 @@ function renderStorage() {
         ${st === "none" ? btn("fsChange", "fa-folder-open", "Choose folder") : ""}
         ${st === "ready" || st === "needs" ? btn("fsOff", "fa-link-slash", "Disconnect", "outline danger") : ""}
       </div></div>
-    <div class="card"><div class="card-h"><h3>Backup</h3></div><p class="muted" style="margin-bottom:20px"><span class="stat">${n}</span> ${n === 1 ? "note" : "notes"} stored in this browser. Import Markdown or text files as notes, export everything to one file, or import a previous export.</p>
+    <div class="card"><div class="card-h"><h3>Backup</h3></div><p class="muted" style="margin-bottom:20px">Import Markdown or text files as notes, export everything to one file, or import a previous export.</p>
       <div class="row"><button class="outline" id="impMd"><i class="fa-solid fa-file-lines"></i>Import notes (.md, .txt)</button>
         <input type="file" id="impMdFile" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden>
         <button class="outline" id="exp"><i class="fa-solid fa-file-export"></i>Export all (.json)</button>
         <button class="outline" id="imp"><i class="fa-solid fa-file-import"></i>Import (.json)</button>
         <input type="file" id="impFile" accept="application/json,.json" hidden></div></div></div>`;
+  fillStats();
   const on = (id, fn) => {
     const el = $("#" + id);
     if (el) el.onclick = fn;
@@ -697,19 +700,20 @@ function renderStorage() {
       const arr = JSON.parse(await file.files[0].text());
       let added = 0;
       for (const n of Array.isArray(arr) ? arr : []) {
-        if (n && n.kind === "notebook" && typeof n.id === "string" && n.name) {
+        if (n && n.kind === "notebook" && /^[\w-]{1,64}$/.test(n.id) && n.name) {
           if (!NOTEBOOKS[n.id]) {
             NOTEBOOKS[n.id] = {
               id: n.id,
               name: String(n.name).slice(0, 60),
               created: n.created || Date.now(),
+              ...(n.pinned === true && { pinned: true }),
             };
             await chrome.storage.local.set({ ["nb:" + n.id]: NOTEBOOKS[n.id] });
             await FS.ensureNotebook(NOTEBOOKS[n.id]);
           }
           continue;
         }
-        if (!n || typeof n.id !== "string" || typeof n.html !== "string")
+        if (!n || !/^[\w-]{1,64}$/.test(n.id) || typeof n.html !== "string")
           continue;
         if (notes[n.id] && notes[n.id].modified >= (n.modified || 0)) continue;
         const { file, fdir, fmtime, fpending, tags, ...rest } = n; // folder paths belong to the exporting computer
@@ -718,6 +722,7 @@ function renderStorage() {
           created: Date.now(),
           modified: Date.now(),
           ...rest,
+          html: MD.cleanNoteHtml(n.html),
         });
         added++;
       }
@@ -727,6 +732,14 @@ function renderStorage() {
       toast("That file is not a Flynn Notes export");
     }
   };
+}
+async function fillStats() {
+  const all = Object.values(notes), put = (k, v) => { const el = $(`#storage [data-st="${k}"]`); if (el) el.textContent = v; };
+  put("notes", all.filter((n) => !n.trashed).length);
+  put("books", Object.keys(NOTEBOOKS).length);
+  put("trash", all.filter((n) => n.trashed).length);
+  const b = await chrome.storage.local.getBytesInUse(null);
+  put("size", b < 1048576 ? (b / 1024).toFixed(1) + " KB" : (b / 1048576).toFixed(1) + " MB");
 }
 // Read the folder first, so a file edited outside Flynn is taken in rather than overwritten, then write.
 // rewrite: false only writes notes that have no file yet (picking a folder must not touch the files already in it).
@@ -820,7 +833,6 @@ addEventListener("hashchange", showPage);
         else delete NOTEBOOKS[k.slice(3)];
       }
     }
-    const stat = document.querySelector("#storage .stat");
-    if (stat) stat.textContent = Object.keys(notes).length;
+    fillStats();
   });
 })();

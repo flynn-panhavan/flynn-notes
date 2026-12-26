@@ -77,12 +77,6 @@
 #tools button.t { font-size: 12px; font-weight: 700; letter-spacing: .01em; }
 #tools button:hover { background: var(--surface-2); color: var(--ink); }
 #tools button.on { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line); }
-#tools select { height: 32px; border: 1px solid var(--line); background: var(--bg) var(--chev) no-repeat right 10px center / 9px; border-radius: 9px; padding: 0 26px 0 10px; font-size: 13px; color: var(--ink); appearance: none; -webkit-appearance: none; cursor: pointer; box-shadow: var(--shadow-sm); transition: border-color .14s; }
-#tools select:hover { border-color: var(--line-2); }
-#tools select:focus-visible { border-color: var(--accent); }
-[data-theme="anime"] #tools select { background-color: #231a50; }
-#tools select#fontSel { flex: 1; min-width: 0; max-width: 240px; text-overflow: ellipsis; }
-#tools select#sizeSel { width: 66px; flex: none; text-align: left; font-variant-numeric: tabular-nums; }
 #linkbar { display: flex; align-items: center; gap: 6px; margin: 4px var(--gutter); padding: 4px 6px 4px 14px; background: var(--bg); border: 1px solid var(--accent); box-shadow: var(--ring); border-radius: 12px; color: var(--muted); animation: pop .12s ease-out; }
 #linkbar input { flex: 1; min-width: 0; border: 0; background: none; padding: 6px 0; color: var(--ink); }
 #linkbar input:focus { outline: none; box-shadow: none; }
@@ -163,19 +157,6 @@ footer { display: flex; align-items: center; gap: 14px; padding: 0 var(--gutter)
 #actbar .act.save.dirty { background: var(--accent-fill); color: var(--accent-ink); border-color: transparent; }
 #pane.tools-off #tools { display: none; }
 #pane.tools-free.tools-away #tools { display: none; }
-.nb-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 14px 2px 16px; color: var(--muted); font-size: 11px; cursor: pointer; user-select: none; }
-.nb-head .ib { width: 28px; height: 28px; }
-#nbs { display: flex; flex-direction: column; gap: 2px; margin: 0 10px 8px; max-height: 190px; overflow-y: auto; }
-#nbs.collapsed { display: none; }
-#nbs button { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 10px; text-align: left; color: var(--ink); font-size: 13.5px; }
-#nbs button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#nbs button i { color: var(--muted); width: 16px; text-align: center; }
-#nbs button.on i { color: var(--accent); }
-#nbs em { font-size: 11px; min-width: 20px; padding: 1px 7px; text-align: center; background: var(--surface-2); color: var(--muted); }
-.nb-empty { margin: 4px 8px; font-size: 12.5px; color: var(--muted); }
-#nbBar { display: flex; align-items: center; gap: 8px; margin: 0 14px 8px; padding: 4px 4px 4px 12px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); }
-#nbBar b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 13px; }
-#nbBar .ib { width: 28px; height: 28px; }
 #nbPop, #ctxMenu { position: absolute; z-index: 40; min-width: 200px; padding: 6px; }
 #nbPop button, #ctxMenu button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 9px 11px; border-radius: 9px; text-align: left; color: var(--ink); }
 #nbPop button:hover, #ctxMenu button:hover { background: var(--accent-soft); }
@@ -192,9 +173,6 @@ footer { display: flex; align-items: center; gap: 14px; padding: 0 var(--gutter)
 .ch { position: absolute; height: 46px; padding: 0 12px 0 16px; display: flex; align-items: center; gap: 2px; color: var(--muted); font: 13px/1 var(--mono); }
 .ch > * { pointer-events: auto; }
 .ch-ico { flex: none; width: 16px; height: 16px; color: var(--ink); pointer-events: none; }
-.ch-lang { appearance: none; -webkit-appearance: none; margin-right: auto; max-width: 45%; height: 28px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: 13px var(--mono); cursor: pointer; }
-.ch-lang:hover:not(:disabled) { background: var(--accent-soft); }
-.ch-lang:disabled { cursor: default; }
 .ch-btn { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 9px; border-radius: 8px; color: var(--muted); font: 500 13px var(--f-ui, inherit); white-space: nowrap; transition: background .14s, color .14s; }
 .ch-btn:hover { background: var(--accent-soft); color: var(--ink); }
 .ch-btn.ok { color: var(--accent); }
@@ -222,10 +200,7 @@ footer { display: flex; align-items: center; gap: 14px; padding: 0 var(--gutter)
 
 /* keep the font / size / A− / A+ row inside the toolbar box */
 #tools .grp:first-child { min-width: 0; max-width: 100%; }
-#tools select#fontSel { flex: 1 1 0; width: 0; min-width: 0; max-width: 240px; }
-#tools select#sizeSel { width: 62px; flex: none; padding-right: 22px; }
 #tools .grp:first-child .step { min-width: 32px; padding: 0 4px; }
-@media (min-width: 720px) { #tools select#fontSel { width: 190px; flex: 0 1 190px; } }
 
 #actbar .act.full { padding: 0; width: 32px; justify-content: center; flex: none; }
 
@@ -345,7 +320,6 @@ footer { display: flex; align-items: center; gap: 14px; padding: 0 var(--gutter)
 #readPop .rp-step button { height: 30px; min-width: 34px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--ink); font-weight: 600; }
 #readPop .rp-step b { min-width: 28px; text-align: center; font-variant-numeric: tabular-nums; }
 #readPop .sg-seg button { padding: 4px 8px; font-size: 12px; }
-#readPop select { height: 32px; max-width: 170px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--ink); padding: 0 8px; }
 @media (prefers-reduced-motion: reduce) { #preview { scroll-behavior: auto; } }
 
 

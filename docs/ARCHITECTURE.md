@@ -120,7 +120,7 @@ flynn-notes/
 
 ## Data and storage
 
-All data stays in your browser. There is no account, server or cloud sync.
+Data is kept in your browser. Optional cloud sync (`shared/js/cloud.js`) copies notes and notebooks to your own Firebase Realtime Database.
 
 | Key | Contents |
 | --- | --- |
@@ -152,6 +152,6 @@ Storage area: `chrome.storage.local` with `unlimitedStorage`.
 | `contextMenus` | Right-click actions: open the side panel, open as full page, save selected text |
 | `activeTab`, `scripting` | Read the selection (with its formatting) from the tab you right-clicked in, only at the moment you choose **Save selection** |
 
-- No host permissions, no remote code, no analytics, no network requests.
+- No host permissions, no remote code, no analytics. Network requests happen only after you connect cloud sync (Google sign-in and your database).
 - Fonts and icons are bundled, so the extension works offline.
-- Notes are never sent anywhere by the extension.
+- Notes are sent only to the database you connect.

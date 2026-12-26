@@ -811,6 +811,23 @@ const MD = (() => {
     return { element: els[from] };
   }
 
+  /* Note HTML that did not come from typing here (a JSON backup, cloud sync) or is about to be shown:
+     keeps the formatting, drops anything that runs, embeds another page, submits, or covers the app. */
+  function cleanNoteHtml(src) {
+    const doc = new DOMParser().parseFromString('<!doctype html><body>' + String(src ?? ''), 'text/html');   // inert
+    doc.querySelectorAll('script,style,iframe,frame,object,embed,link,meta,base,form,input,button,textarea,select,template,noscript,svg,math,dialog').forEach(e => e.remove());
+    doc.body.querySelectorAll('*').forEach(el => {
+      for (const a of [...el.attributes]) {
+        const v = a.value.replace(/[\u0000-\u0020]/g, '');
+        if (/^on|^(srcdoc|formaction|action|autofocus|popover)$/i.test(a.name) || /^(javascript|vbscript):/i.test(v) || (a.name === 'href' && /^data:/i.test(v))) el.removeAttribute(a.name);
+      }
+      if (el.hasAttribute('style')) {
+        for (const p of [...el.style]) if (p === 'position' || p === 'z-index' || /url\(/i.test(el.style.getPropertyValue(p))) el.style.removeProperty(p);
+      }
+    });
+    return doc.body.innerHTML;
+  }
+
   // the same as toHtml, but README-style HTML blocks are drawn instead of shown as text. For previews only.
   function toPreviewHtml(src) {
     RAW = true;
@@ -821,5 +838,5 @@ const MD = (() => {
     return new DOMParser().parseFromString('<!doctype html><body>' + html, 'text/html').body.innerHTML;
   }
 
-  return { toHtml, toPreviewHtml, fromHtml, parseFrontMatter, buildFrontMatter, outline, moveSection, moveSectionDom, sectionEnd, canMove, siblingTarget, inline, hexColor, version: 1 };
+  return { toHtml, toPreviewHtml, cleanNoteHtml, fromHtml, parseFrontMatter, buildFrontMatter, outline, moveSection, moveSectionDom, sectionEnd, canMove, siblingTarget, inline, hexColor, version: 1 };
 })();

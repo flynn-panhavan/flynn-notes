@@ -36,7 +36,6 @@
 #tools button { border-radius: 8px; }
 #tools button.on { background: var(--accent-soft); box-shadow: none; color: var(--accent); }
 #tools button.step { box-shadow: none; }
-#tools select { border-radius: 9px; box-shadow: none; }
 
 /* ---------- Footer: plain readable stats ---------- */
 footer { height: 34px; gap: 12px; }
@@ -69,7 +68,6 @@ footer { height: 34px; gap: 12px; }
 #menu button, #nbPop button, #ctxMenu button { min-height: 34px; }
 
 /* ---------- Notebook hint: short and quiet ---------- */
-.nb-empty { line-height: 1.4; }
 
 /* ---------- Type: crisper reading text ---------- */
 #editor { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }

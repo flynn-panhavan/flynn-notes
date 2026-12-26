@@ -83,7 +83,7 @@
     var id = "sgs" + (++uid), btn = el("button", "sg-select-btn"), val = el("span", "sg-select-val");
     var list = null, opts = [], active = -1, typed = "", typedAt = 0, ico = null;
     sel.__sg = true; sel.tabIndex = -1; sel.setAttribute("aria-hidden", "true");
-    btn.type = "button"; btn.id = id + "-btn"; val.id = id + "-val"; btn.appendChild(val);
+    btn.type = "button"; if (sel.title) btn.title = sel.title; btn.id = id + "-btn"; val.id = id + "-val"; btn.appendChild(val);
     btn.setAttribute("role", "combobox"); btn.setAttribute("aria-haspopup", "listbox"); btn.setAttribute("aria-expanded", "false"); btn.setAttribute("aria-controls", id + "-list");
     var labels = sel.labels ? Array.prototype.slice.call(sel.labels) : [];
     labels.forEach(function (l) { if (!l.id) l.id = id + "-lbl" + labels.indexOf(l); });
@@ -117,7 +117,7 @@
         if (c.tagName === "OPTGROUP") {
           var g = el("div", "sg-opt-group", c.label); g.setAttribute("role", "presentation"); list.appendChild(g);
           Array.prototype.forEach.call(c.children, function (o) { add(o, list); });
-        } else if (c.tagName === "OPTION" && !(c.value === "" && c.disabled)) add(c, list);
+        } else if (c.tagName === "OPTION" && !c.hidden && !(c.value === "" && c.disabled)) add(c, list);
       });
       if (!opts.length) list.appendChild(el("div", "sg-opt-empty", "No options"));
     }
@@ -154,11 +154,11 @@
       list.setAttribute("data-open", ""); wrap.setAttribute("data-open", ""); btn.setAttribute("aria-expanded", "true");
       place(); setActive(cur > -1 ? cur : step(-1, 1));
       if (focusLast) setActive(step(opts.length, -1));
-      openDd = api2;
+      openDd = api2; bind(true);
     }
     function close() {
       if (openDd !== api2) return;
-      openDd = null; if (list) list.remove();
+      openDd = null; bind(false); if (list) list.remove();
       wrap.removeAttribute("data-open"); btn.setAttribute("aria-expanded", "false"); btn.removeAttribute("aria-activedescendant"); active = -1;
     }
     function choose(i) {
@@ -181,7 +181,7 @@
       else if (k === "PageDown") { e.preventDefault(); var j = active; for (var a = 0; a < 6; a++) j = step(j, 1); setActive(j); return; }
       else if (k === "PageUp") { e.preventDefault(); var q = active; for (var b = 0; b < 6; b++) q = step(q, -1); setActive(q); return; }
       else if (k === "Enter" || k === " ") { e.preventDefault(); choose(active); return; }
-      else if (k === "Escape") { e.preventDefault(); close(); return; }
+      else if (k === "Escape") { e.preventDefault(); e.stopPropagation(); close(); return; }
       else if (k === "Tab") { if (active > -1) choose(active); close(); return; }
       if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && k !== " ") {
         var now = Date.now(); typed = (now - typedAt > 600 ? "" : typed) + k.toLowerCase(); typedAt = now;
@@ -193,24 +193,34 @@
         }
       }
     });
-    document.addEventListener("pointerdown", function (e) {
+    function onPointerdown(e) {
       if (openDd === api2 && !api2.contains(e.target)) close();
-    });
-    document.addEventListener("mousedown", function (e) {
+    }
+    function onMousedown(e) {
       if (openDd === api2 && list && list.contains(e.target)) e.preventDefault();
-    }, true);
-    document.addEventListener("click", function (e) {
+    }
+    function onClick(e) {
       if (openDd !== api2 || !list) return;
       var d = e.target.closest && e.target.closest(".sg-opt");
       if (d && list.contains(d)) choose(opts.indexOf(d));
-    });
-    document.addEventListener("pointermove", function (e) {
+    }
+    function onPointermove(e) {
       if (openDd !== api2 || !list) return;
       var d = e.target.closest && e.target.closest(".sg-opt");
       if (d && list.contains(d) && !d.hasAttribute("aria-disabled")) { var i = opts.indexOf(d); if (i !== active) setActive(i, false); }
-    });
-    addEventListener("resize", function () { if (openDd === api2) place(); });
-    addEventListener("scroll", function (e) { if (openDd === api2 && !(list && list.contains(e.target))) place(); }, true);
+    }
+    function onResize() { if (openDd === api2) place(); }
+    function onScroll(e) { if (openDd === api2 && !(list && list.contains(e.target))) place(); }
+    // page-level listeners exist only while this list is open
+    function bind(on) {
+      var m = on ? "addEventListener" : "removeEventListener";
+      document[m]("pointerdown", onPointerdown);
+      document[m]("mousedown", onMousedown, true);
+      document[m]("click", onClick);
+      document[m]("pointermove", onPointermove);
+      window[m]("resize", onResize);
+      window[m]("scroll", onScroll, true);
+    }
     btn.addEventListener("blur", function () { setTimeout(function () { if (openDd === api2 && document.activeElement !== btn) close(); }, 0); });
 
     // keep the display right when scripts set the value or change the options
